@@ -30,7 +30,8 @@
     "fix": "eslint src test --fix",
     "test": "tsx --test test/*.test.ts",
     "build": "node build.mjs",
-    "pretest": "npm run build"
+    "pretest": "npm run build",
+    "test:ui": "npm run build && tsx --test test/ui.ts"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
@@ -40,6 +41,7 @@
     "eslint": "^9.39.5",
     "gts": "^7.0.0",
     "pdfjs-dist": "^6.5.438",
+    "playwright-core": "^1.66.1",
     "tsx": "^4.23.16",
     "typescript": "~5.9.3"
   },
@@ -49,5 +51,49 @@
     "image-size": "^2.4.0",
     "marked": "^18.4.4",
     "pdfmake": "^0.3.16"
+  },
+  "main": "./dist/extension.js",
+  "extensionKind": [
+    "workspace"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Preview text and export PDFs. Local images use their alt text until you trust the workspace."
+    }
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "markdownPdfPreview.chooseView",
+        "category": "Markdown PDF",
+        "title": "Choose View...",
+        "icon": "$(file-pdf)"
+      },
+      {
+        "command": "markdownPdfPreview.export",
+        "category": "Markdown PDF",
+        "title": "Export PDF..."
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "markdownPdfPreview.chooseView",
+          "when": "resourceLangId == markdown || activeWebviewPanelId == markdownPdfPreview.pdf",
+          "group": "navigation@0"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "markdownPdfPreview.chooseView",
+          "when": "resourceLangId == markdown || activeWebviewPanelId == markdownPdfPreview.pdf"
+        },
+        {
+          "command": "markdownPdfPreview.export",
+          "when": "resourceLangId == markdown || activeWebviewPanelId == markdownPdfPreview.pdf"
+        }
+      ]
+    }
   }
 }

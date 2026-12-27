@@ -12,7 +12,7 @@ await copyFile(
 );
 
 await build({
-  entryPoints: ['src/pdf_worker.ts'],
+  entryPoints: ['src/pdf_worker.ts', 'src/extension.ts'],
   bundle: true,
   outdir: 'dist',
   platform: 'node',
