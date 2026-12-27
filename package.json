@@ -28,15 +28,25 @@
   "scripts": {
     "check": "tsc --noEmit && eslint src test",
     "fix": "eslint src test --fix",
-    "test": "tsx --test test/*.test.ts"
+    "test": "tsx --test test/*.test.ts",
+    "build": "node build.mjs",
+    "pretest": "npm run build"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
+    "@types/pdfmake": "^0.3.6",
     "@types/vscode": "^1.110.0",
     "esbuild": "^0.28.2",
     "eslint": "^9.39.5",
     "gts": "^7.0.0",
+    "pdfjs-dist": "^6.5.438",
     "tsx": "^4.23.16",
     "typescript": "~5.9.3"
+  },
+  "dependencies": {
+    "@expo-google-fonts/roboto-mono": "^0.4.2",
+    "entities": "^9.0.0",
+    "marked": "^18.4.4",
+    "pdfmake": "^0.3.16"
   }
 }
