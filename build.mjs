@@ -1,4 +1,11 @@
-import {copyFile, cp, mkdir} from 'node:fs/promises';
+import {
+  copyFile,
+  cp,
+  mkdir,
+  readFile,
+  readdir,
+  writeFile,
+} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 
 import {build} from 'esbuild';
@@ -11,7 +18,8 @@ await copyFile(
   'dist/fonts/RobotoMono.ttf',
 );
 
-await build({
+const worker = await build({
+  metafile: true,
   entryPoints: ['src/pdf_worker.ts', 'src/extension.ts'],
   bundle: true,
   outdir: 'dist',
@@ -44,3 +52,43 @@ await build({
   minify: true,
   legalComments: 'eof',
 });
+
+// Ship notices for the packages that actually contributed bundled code.
+const packages = new Set(['pdfjs-dist']);
+for (const output of Object.values(worker.metafile.outputs)) {
+  for (const path of Object.keys(output.inputs)) {
+    const match = path.match(/^node_modules\/((?:@[^/]+\/)?[^/]+)\//);
+    if (match) packages.add(match[1]);
+  }
+}
+const notices = [];
+for (const name of [...packages].sort()) {
+  const directory = 'node_modules/' + name;
+  const metadata = require('./' + directory + '/package.json');
+  const file = (await readdir(directory)).find(f =>
+    /^license(\.md|\.txt)?$/i.test(f),
+  );
+  let license;
+  if (file) {
+    license = await readFile(directory + '/' + file, 'utf8');
+  } else if (name === 'dfa' && metadata.license === 'MIT') {
+    // The dfa package lists its author and MIT license only in package.json.
+    const mit = await readFile('node_modules/fontkit/LICENSE', 'utf8');
+    license =
+      'Copyright Devon Govett\n\n' +
+      mit.slice(mit.indexOf('Permission is hereby granted'));
+  } else {
+    throw new Error('Missing third-party license for ' + name);
+  }
+  notices.push(name + ' ' + metadata.version + '\n\n' + license.trim());
+}
+const fontLicense = await readFile(
+  'node_modules/@expo-google-fonts/roboto-mono/LICENSE_FONT',
+  'utf8',
+);
+notices.push(
+  'Roboto and Roboto Mono\n\n' +
+    'Copyright 2011 The Roboto Project Authors (https://github.com/googlefonts/roboto-classic)\n' +
+    fontLicense,
+);
+await writeFile('dist/THIRD_PARTY_NOTICES.txt', notices.join('\n\n---\n\n'));
