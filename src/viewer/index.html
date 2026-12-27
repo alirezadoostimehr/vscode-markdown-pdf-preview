@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src {{source}}; style-src {{source}} 'unsafe-inline'; font-src blob: data:; img-src {{source}} data: blob:; worker-src blob:; connect-src {{source}};">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Markdown PDF Preview</title>
+    <link rel="stylesheet" href="{{assets}}/pdf_viewer.css">
+    <link rel="stylesheet" href="{{assets}}/viewer.css">
+    <script type="module" src="{{assets}}/viewer.js"></script>
+  </head>
+  <body>
+    <header aria-label="PDF controls">
+      <div class="group">
+        <button id="previous" aria-label="Previous page" title="Previous page" disabled>
+          <svg viewBox="0 0 16 16"><path d="m4 10 4-4 4 4"/></svg>
+        </button>
+        <button id="next" aria-label="Next page" title="Next page" disabled>
+          <svg viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></svg>
+        </button>
+        <input id="page" aria-label="Page number" inputmode="numeric" value="1" disabled>
+        <span class="count">/ <span id="count">–</span></span>
+      </div>
+      <div class="group">
+        <button id="out" aria-label="Zoom out" title="Zoom out" disabled>
+          <svg viewBox="0 0 16 16"><path d="M3 8h10"/></svg>
+        </button>
+        <button id="fit" aria-label="Fit to width" title="Fit to width" disabled>Fit</button>
+        <button id="in" aria-label="Zoom in" title="Zoom in" disabled>
+          <svg viewBox="0 0 16 16"><path d="M3 8h10M8 3v10"/></svg>
+        </button>
+      </div>
+      <button id="export" aria-label="Export PDF" title="Export PDF" disabled>
+        <svg viewBox="0 0 16 16"><path d="M8 2v8m-3-3 3 3 3-3M2 10v3h12v-3"/></svg>
+        <span>Export PDF</span>
+      </button>
+    </header>
+    <div id="document" tabindex="0" role="region" aria-label="PDF pages">
+      <div class="pdfViewer"></div>
+    </div>
+    <div id="status" role="status">Preparing PDF…</div>
+  </body>
+</html>

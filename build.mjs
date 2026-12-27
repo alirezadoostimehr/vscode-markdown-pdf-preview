@@ -24,3 +24,23 @@ await build({
   minify: true,
   legalComments: 'eof',
 });
+
+const viewer = 'dist/viewer';
+const pdfjs = 'node_modules/pdfjs-dist';
+await mkdir(viewer, {recursive: true});
+for (const file of ['index.html', 'viewer.css']) {
+  await copyFile('src/viewer/' + file, viewer + '/' + file);
+}
+await copyFile(pdfjs + '/web/pdf_viewer.css', viewer + '/pdf_viewer.css');
+await cp(pdfjs + '/web/images', viewer + '/images', {recursive: true});
+await copyFile(pdfjs + '/build/pdf.worker.min.mjs', viewer + '/pdf.worker.mjs');
+await build({
+  entryPoints: ['src/viewer/viewer.ts'],
+  bundle: true,
+  outfile: viewer + '/viewer.js',
+  platform: 'browser',
+  target: 'chrome140',
+  format: 'esm',
+  minify: true,
+  legalComments: 'eof',
+});
