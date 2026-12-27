@@ -1,24 +1,24 @@
 # Markdown PDF Preview
 
-Write in **Markdown** and see the finished pages beside your text.
-A short pause in typing refreshes the PDF.
+Choose a view **once**. Open another Markdown file and the preview
+follows along, even after you restart VS Code.
 
 ## Choose your view
 
-| Mode | What you see |
+| View | Where you read |
 | --- | --- |
-| Only Markdown | Your editable source |
-| Only PDF | A full-size reading view |
-| Side by side | Markdown on the left and PDF on the right |
+| Only Markdown | In the source editor |
+| Only Preview | In the same tab |
+| Side by side | In a shared sidebar |
 
 ## Before you share
 
-- [x] Check the page breaks
-- [x] Review tables and code
+- [x] Review headings and links
+- [x] Check page breaks in **PDF pages**
 - [ ] Export a copy
 
-> Use **Export PDF** when you are ready to share.
-> You can keep your Markdown edits unsaved.
+> **Export PDF** includes unsaved changes.
+> Your Markdown file stays untouched.
 
 ## Code example
 

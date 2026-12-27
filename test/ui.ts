@@ -127,6 +127,37 @@ void test(
         assert.equal(await tabs.getByText(name, {exact: true}).count(), 1);
       }
     };
+    const quickInput = page
+      .locator('.quick-input-widget input:visible')
+      .first();
+
+    async function reloadWindow() {
+      await page.keyboard.press('F1');
+      await quickInput.waitFor();
+      await page.keyboard.insertText('Developer: Reload Window');
+      await Promise.all([
+        page.waitForEvent('domcontentloaded'),
+        page.keyboard.press('Enter'),
+      ]);
+    }
+
+    async function checkNewFile(mode: 'split' | 'preview') {
+      await page.keyboard.press('ControlOrMeta+p');
+      await quickInput.waitFor();
+      await page.keyboard.insertText(third);
+      await page
+        .locator('.quick-input-widget')
+        .getByText('New.md', {exact: true})
+        .first()
+        .click();
+      await waitForText(page, 'A new file');
+      assert.equal(await tabs.locator('.tab').count(), 4);
+      assert.equal(await editor.isVisible(), mode === 'split');
+      assert.equal(await side.isVisible(), mode === 'split');
+      await page.keyboard.press('ControlOrMeta+w');
+      await tab('New.md').waitFor({state: 'detached'});
+    }
+
     await tab('Preview.md').click();
     await side.waitFor({state: 'hidden'});
     await choose(split);
@@ -146,36 +177,30 @@ void test(
     assert.ok(left && right && right.x > left.x);
     assert.equal(existsSync(target), false);
     if (process.env.PREVIEW_SCREENSHOT) {
+      // Exercise VS Code's resize handle and capture the wider preview.
+      const divider = page.locator('.monaco-sash.vertical:visible');
+      for (const handle of await divider.all()) {
+        const box = await handle.boundingBox();
+        if (!box || Math.abs(box.x + box.width / 2 - right.x) > 8) continue;
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(right.x - 200, box.y + box.height / 2, {
+          steps: 8,
+        });
+        await page.mouse.up();
+        break;
+      }
+      await page.mouse.move(0, 0);
       await page.screenshot({path: process.env.PREVIEW_SCREENSHOT});
     }
-    await page.keyboard.press('F1');
-    const quickInput = page
-      .locator('.quick-input-widget input:visible')
-      .first();
-    await quickInput.waitFor();
-    await page.keyboard.insertText('Developer: Reload Window');
-    await Promise.all([
-      page.waitForEvent('domcontentloaded'),
-      page.keyboard.press('Enter'),
-    ]);
+    await reloadWindow();
     await waitForText(page, 'Choose your view');
     await checkTabs();
     await tab('Notes.txt').click();
     await side.waitFor({state: 'hidden'});
     await tab('Second.md').click();
     await waitForText(page, 'Another document');
-    await page.keyboard.press('ControlOrMeta+p');
-    await quickInput.waitFor();
-    await page.keyboard.insertText(third);
-    await page
-      .locator('.quick-input-widget')
-      .getByText('New.md', {exact: true})
-      .first()
-      .click();
-    await waitForText(page, 'A new file');
-    assert.equal(await tabs.locator('.tab').count(), 4);
-    await page.keyboard.press('ControlOrMeta+w');
-    await tab('New.md').waitFor({state: 'detached'});
+    await checkNewFile('split');
     await tab('Preview.md').click();
     await waitForText(page, 'Choose your view');
     await editor.click({position: {x: 3, y: 7}});
@@ -200,6 +225,7 @@ void test(
     await waitForText(page, 'Another document');
     await editor.waitFor({state: 'hidden'});
     await checkTabs();
+    await checkNewFile('preview');
     await tab('Preview.md').click();
     await waitForText(page, 'Unsaved');
     await choose(split);
