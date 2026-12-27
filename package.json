@@ -1,0 +1,42 @@
+{
+  "name": "vscode-markdown-pdf-preview",
+  "displayName": "Markdown PDF Preview",
+  "description": "Switch between Markdown and a live PDF, view both side by side, and export the preview offline.",
+  "version": "0.1.0",
+  "publisher": "alirezadoostimehr",
+  "private": true,
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/alirezadoostimehr/vscode-markdown-pdf-preview.git"
+  },
+  "engines": {
+    "vscode": "^1.110.0",
+    "node": ">=22.13.0"
+  },
+  "categories": [
+    "Visualization",
+    "Other"
+  ],
+  "keywords": [
+    "markdown",
+    "pdf",
+    "preview",
+    "export",
+    "offline"
+  ],
+  "scripts": {
+    "check": "tsc --noEmit && eslint src test",
+    "fix": "eslint src test --fix",
+    "test": "tsx --test test/*.test.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/vscode": "^1.110.0",
+    "esbuild": "^0.28.2",
+    "eslint": "^9.39.5",
+    "gts": "^7.0.0",
+    "tsx": "^4.23.16",
+    "typescript": "~5.9.3"
+  }
+}
