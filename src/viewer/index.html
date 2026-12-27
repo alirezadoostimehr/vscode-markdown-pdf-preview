@@ -6,11 +6,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Markdown PDF Preview</title>
     <link rel="stylesheet" href="{{assets}}/pdf_viewer.css">
+    <link rel="stylesheet" href="{{assets}}/toolbar.css">
     <link rel="stylesheet" href="{{assets}}/viewer.css">
     <script type="module" src="{{assets}}/viewer.js"></script>
   </head>
   <body>
     <header aria-label="PDF controls">
+      <button id="read" aria-label="Back to preview" title="Back to preview">
+        <svg viewBox="0 0 16 16"><path d="M13 8H3m5-5L3 8l5 5"/></svg>
+      </button>
       <div class="group">
         <button id="previous" aria-label="Previous page" title="Previous page" disabled>
           <svg viewBox="0 0 16 16"><path d="m4 10 4-4 4 4"/></svg>

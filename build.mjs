@@ -36,16 +36,22 @@ const worker = await build({
 const viewer = 'dist/viewer';
 const pdfjs = 'node_modules/pdfjs-dist';
 await mkdir(viewer, {recursive: true});
-for (const file of ['index.html', 'viewer.css']) {
+for (const file of [
+  'index.html',
+  'viewer.css',
+  'reading.html',
+  'reading.css',
+  'toolbar.css',
+]) {
   await copyFile('src/viewer/' + file, viewer + '/' + file);
 }
 await copyFile(pdfjs + '/web/pdf_viewer.css', viewer + '/pdf_viewer.css');
 await cp(pdfjs + '/web/images', viewer + '/images', {recursive: true});
 await copyFile(pdfjs + '/build/pdf.worker.min.mjs', viewer + '/pdf.worker.mjs');
 await build({
-  entryPoints: ['src/viewer/viewer.ts'],
+  entryPoints: ['src/viewer/viewer.ts', 'src/viewer/reading.ts'],
   bundle: true,
-  outfile: viewer + '/viewer.js',
+  outdir: viewer,
   platform: 'browser',
   target: 'chrome140',
   format: 'esm',
@@ -54,7 +60,7 @@ await build({
 });
 
 // Ship notices for the packages that actually contributed bundled code.
-const packages = new Set(['pdfjs-dist']);
+const packages = new Set(['pdfjs-dist', 'dompurify']);
 for (const output of Object.values(worker.metafile.outputs)) {
   for (const path of Object.keys(output.inputs)) {
     const match = path.match(/^node_modules\/((?:@[^/]+\/)?[^/]+)\//);

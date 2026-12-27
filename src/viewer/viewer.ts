@@ -7,6 +7,7 @@ import {
 import {EventBus, PDFViewer} from 'pdfjs-dist/web/pdf_viewer.mjs';
 
 interface ViewState {
+  id: string;
   scale: string;
   top: number;
   left: number;
@@ -15,7 +16,7 @@ interface ViewState {
 declare function acquireVsCodeApi(): {
   getState(): ViewState | undefined;
   setState(state: ViewState): void;
-  postMessage(message: {type: 'ready' | 'export'}): void;
+  postMessage(message: {type: 'ready' | 'export' | 'read'}): void;
 };
 
 const host = acquireVsCodeApi();
@@ -47,7 +48,7 @@ async function startWorker() {
 }
 
 let worker: PDFWorker;
-let state = host.getState() ?? {scale: 'page-width', top: 0, left: 0};
+let state = host.getState() ?? {id: '', scale: 'page-width', top: 0, left: 0};
 let loading: PDFDocumentLoadingTask | undefined;
 let active: PDFDocumentLoadingTask | undefined;
 let ready = false;
@@ -66,6 +67,7 @@ function updateControls() {
 function remember() {
   if (!ready) return;
   state = {
+    id: state.id,
     scale: viewer.currentScaleValue,
     top: container.scrollTop,
     left: container.scrollLeft,
@@ -99,6 +101,7 @@ button('out').onclick = () => viewer.decreaseScale();
 button('fit').onclick = () => {
   viewer.currentScaleValue = 'page-width';
 };
+button('read').onclick = () => host.postMessage({type: 'read'});
 button('export').onclick = () => host.postMessage({type: 'export'});
 page.onfocus = () => page.select();
 page.onkeydown = event => {
@@ -117,7 +120,7 @@ function showError(message: string) {
   status.hidden = false;
 }
 
-async function display(data: Uint8Array) {
+async function display(data: Uint8Array, id: string) {
   const task = getDocument({data, worker, useWasm: false});
   loading = task;
   try {
@@ -128,6 +131,9 @@ async function display(data: Uint8Array) {
     }
     remember();
     ready = false;
+    if (state.id !== id) {
+      state = {id, scale: 'page-width', top: 0, left: 0};
+    }
     viewer.setDocument(pdf);
     const old = active;
     active = task;
@@ -139,7 +145,7 @@ async function display(data: Uint8Array) {
 
 window.addEventListener('message', event => {
   const message = event.data;
-  if (message?.type === 'pdf') void display(message.bytes);
+  if (message?.type === 'pdf') void display(message.bytes, message.id);
   if (message?.type === 'error') showError(message.message);
 });
 try {

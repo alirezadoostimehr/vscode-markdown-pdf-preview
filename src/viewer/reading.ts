@@ -1,0 +1,74 @@
+import DOMPurify from 'dompurify';
+
+declare function acquireVsCodeApi(): {
+  postMessage(message: {type: 'ready' | 'pages' | 'export'}): void;
+};
+
+const host = acquireVsCodeApi();
+const article = document.querySelector('article')!;
+const file = document.getElementById('name')!;
+let current: string | undefined;
+
+document.getElementById('pages')!.onclick = () =>
+  host.postMessage({type: 'pages'});
+document.getElementById('export')!.onclick = () =>
+  host.postMessage({type: 'export'});
+
+window.addEventListener('message', event => {
+  const message = event.data;
+  if (message?.type === 'error') {
+    article.textContent = message.message;
+    return;
+  }
+  if (message?.type !== 'reading') return;
+  const top = message.id === current ? article.scrollTop : 0;
+  current = message.id;
+  file.textContent = file.title = message.name;
+  article.replaceChildren(
+    DOMPurify.sanitize(message.html, {
+      RETURN_DOM_FRAGMENT: true,
+      ALLOWED_TAGS: [
+        'a',
+        'blockquote',
+        'br',
+        'code',
+        'del',
+        'em',
+        'h1',
+        'h2',
+        'h3',
+        'h4',
+        'h5',
+        'h6',
+        'hr',
+        'img',
+        'input',
+        'li',
+        'ol',
+        'p',
+        'pre',
+        'strong',
+        'table',
+        'tbody',
+        'td',
+        'th',
+        'thead',
+        'tr',
+        'ul',
+      ],
+      ALLOWED_ATTR: [
+        'align',
+        'alt',
+        'checked',
+        'disabled',
+        'href',
+        'src',
+        'start',
+        'title',
+        'type',
+      ],
+    }) ?? '',
+  );
+  article.scrollTop = top;
+});
+host.postMessage({type: 'ready'});

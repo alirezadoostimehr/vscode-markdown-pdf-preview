@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src {{source}}; style-src {{source}}; img-src data:;">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Markdown Preview</title>
+    <link rel="stylesheet" href="{{assets}}/toolbar.css">
+    <link rel="stylesheet" href="{{assets}}/reading.css">
+    <script type="module" src="{{assets}}/reading.js"></script>
+  </head>
+  <body>
+    <header aria-label="Preview controls">
+      <span id="name"></span>
+      <button id="pages" title="Check page breaks and zoom">PDF pages</button>
+      <button id="export" aria-label="Export PDF" title="Export PDF">
+        <svg viewBox="0 0 16 16"><path d="M8 2v8m-3-3 3 3 3-3M2 10v3h12v-3"/></svg>
+        <span>Export PDF</span>
+      </button>
+    </header>
+    <article tabindex="0" aria-label="Markdown preview"></article>
+  </body>
+</html>
