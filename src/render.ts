@@ -178,16 +178,19 @@ function list(token: Tokens.List, images: Images, width: number): Content {
 }
 
 function table(token: Tokens.Table, images: Images, width: number): Content {
+  // Explicit widths keep an unbroken identifier from stretching every
+  // column to its own minimum width.
+  const cellWidth = Math.max(1, width / token.header.length - 12);
   const body = [token.header, ...token.rows].map((row, index) =>
     row.map(cell => ({
-      stack: paragraph(cell.tokens, images, width / token.header.length - 12),
+      stack: paragraph(cell.tokens, images, cellWidth),
       alignment: cell.align ?? ('left' as const),
       bold: cell.header,
       fillColor: cell.header ? '#e2ebf4' : index % 2 ? '#ffffff' : '#f6f8fb',
     })),
   );
   return {
-    table: {headerRows: 1, widths: token.header.map(() => '*'), body},
+    table: {headerRows: 1, widths: token.header.map(() => cellWidth), body},
     layout: {
       hLineWidth: () => 0,
       vLineWidth: () => 0,

@@ -141,3 +141,16 @@ void test('embed project images and preserve alt text for blocked paths', async 
   assert.equal(restricted.hasImage, false);
   assert.match(restricted.text, /Inside/);
 });
+
+void test('wrap a long identifier without pushing adjacent columns off the page', async () => {
+  const [page] = await readPdf(
+    [
+      'Name | Stage | Status',
+      '--- | --- | ---',
+      '`' + 'q'.repeat(220) + '` | Review | Complete',
+    ].join('\n'),
+  );
+  assert.match(page.text, /Complete/);
+  assert.equal(page.text.split('q').length - 1, 220);
+  assert.ok(page.right < 545, String(page.right));
+});
