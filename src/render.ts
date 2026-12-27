@@ -205,9 +205,13 @@ function blocks(tokens: Token[], images: Images, width = 487): Content[] {
   const content: Content[] = [];
   for (const token of tokens as MarkedToken[]) {
     switch (token.type) {
-      case 'heading':
+      case 'heading': {
+        const title = inline(token.tokens);
+        // While the author is typing, a heading can have no visible text.
+        // pdfmake needs a nonempty line to attach a PDF outline entry.
+        if (!title.some(run => run.text)) break;
         content.push({
-          text: inline(token.tokens),
+          text: title,
           bold: true,
           color: INK,
           headlineLevel: token.depth,
@@ -216,6 +220,7 @@ function blocks(tokens: Token[], images: Images, width = 487): Content[] {
           margin: [0, content.length ? 10 : 0, 0, 6],
         });
         break;
+      }
       case 'code':
         content.push({
           table: {

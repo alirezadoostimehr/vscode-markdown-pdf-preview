@@ -44,6 +44,12 @@ void test('render a blank page for an empty editor', async () => {
   assert.equal((await readPdf('')).length, 1);
 });
 
+void test('keep the preview readable while a heading is incomplete', async () => {
+  const [page] = await readPdf('Introduction\n\n# [](/link)\n\n##');
+  assert.match(page.text, /Introduction/);
+  assert.equal((await readPdf('#')).length, 1);
+});
+
 void test('render GitHub formatting and preserve literal source safely', async () => {
   const [page] = await readPdf(
     [
