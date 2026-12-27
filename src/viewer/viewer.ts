@@ -1,6 +1,6 @@
 import {
   AnnotationEditorType,
-  GlobalWorkerOptions,
+  PDFWorker,
   getDocument,
   type PDFDocumentLoadingTask,
 } from 'pdfjs-dist';
@@ -32,11 +32,21 @@ const viewer = new PDFViewer({
   annotationEditorMode: AnnotationEditorType.DISABLE,
   enableAutoLinking: false,
 });
-GlobalWorkerOptions.workerSrc = new URL(
-  './pdf.worker.mjs',
-  import.meta.url,
-).href;
+// VS Code webviews can start workers from a blob, but the worker itself
+// cannot import a module directly from the extension's resource URL.
+async function startWorker() {
+  const response = await fetch(new URL('./pdf.worker.mjs', import.meta.url));
+  if (!response.ok) throw new Error('Cannot load the bundled PDF viewer.');
+  const url = URL.createObjectURL(
+    new Blob([await response.arrayBuffer()], {type: 'text/javascript'}),
+  );
+  const port = new Worker(url, {type: 'module'});
+  port.onerror = () => showError('The PDF viewer failed to start.');
+  URL.revokeObjectURL(url);
+  return PDFWorker.create({port});
+}
 
+let worker: PDFWorker;
 let state = host.getState() ?? {scale: 'page-width', top: 0, left: 0};
 let loading: PDFDocumentLoadingTask | undefined;
 let active: PDFDocumentLoadingTask | undefined;
@@ -108,7 +118,7 @@ function showError(message: string) {
 }
 
 async function display(data: Uint8Array) {
-  const task = getDocument({data, useWasm: false});
+  const task = getDocument({data, worker, useWasm: false});
   loading = task;
   try {
     const pdf = await task.promise;
@@ -132,4 +142,9 @@ window.addEventListener('message', event => {
   if (message?.type === 'pdf') void display(message.bytes);
   if (message?.type === 'error') showError(message.message);
 });
-host.postMessage({type: 'ready'});
+try {
+  worker = await startWorker();
+  host.postMessage({type: 'ready'});
+} catch (error) {
+  showError(String(error));
+}
