@@ -6,6 +6,14 @@ import {
 } from 'pdfjs-dist';
 import {EventBus, PDFViewer} from 'pdfjs-dist/web/pdf_viewer.mjs';
 
+import type {PdfPosition} from '../render';
+import {Follow, type Layout, type ScrollMessage} from './follow';
+
+interface PageLayout extends Layout {
+  id: string;
+  positions: PdfPosition[];
+}
+
 interface ViewState {
   id: string;
   scale: string;
@@ -16,7 +24,9 @@ interface ViewState {
 declare function acquireVsCodeApi(): {
   getState(): ViewState | undefined;
   setState(state: ViewState): void;
-  postMessage(message: {type: 'ready' | 'export' | 'read'}): void;
+  postMessage(
+    message: ScrollMessage | {type: 'ready' | 'export' | 'read'},
+  ): void;
 };
 
 const host = acquireVsCodeApi();
@@ -52,6 +62,38 @@ let state = host.getState() ?? {id: '', scale: 'page-width', top: 0, left: 0};
 let loading: PDFDocumentLoadingTask | undefined;
 let active: PDFDocumentLoadingTask | undefined;
 let ready = false;
+let layout: PageLayout | undefined;
+const follow = new Follow(container, measurePages, message =>
+  host.postMessage(message),
+);
+
+// Measure each page once per zoom or layout change. PDF.js draws the text
+// layer lazily, so matching text nodes would miss pages outside the viewport.
+function measurePages() {
+  const origin = container.getBoundingClientRect();
+  const pages = Array.from(
+    container.querySelectorAll('.pdfViewer .page'),
+    page => page.getBoundingClientRect(),
+  );
+  if (!pages.length || !layout) return [];
+  const first = pages[0];
+  const left =
+    first.left - origin.left + container.scrollLeft + first.width * 0.06;
+  container.style.setProperty('--marker-left', left + 'px');
+  container.style.setProperty(
+    '--marker-height',
+    Math.max(7, first.height * 0.018) + 'px',
+  );
+  const anchors = [];
+  for (const {line, page, fraction} of layout.positions) {
+    const bounds = pages[page - 1];
+    if (!bounds) continue;
+    const top =
+      bounds.top - origin.top + container.scrollTop + bounds.height * fraction;
+    anchors.push({line, top});
+  }
+  return anchors;
+}
 
 function updateControls() {
   page.disabled = false;
@@ -79,6 +121,7 @@ events.on('pagesinit', () => {
   viewer.currentScaleValue = state.scale;
   container.scrollTo(state.left, state.top);
   ready = true;
+  if (layout) follow.show(layout);
   updateControls();
   status.hidden = true;
 });
@@ -86,6 +129,7 @@ events.on('pagechanging', updateControls);
 events.on('scalechanging', () => {
   updateControls();
   remember();
+  if (ready) requestAnimationFrame(() => follow.resize());
 });
 container.addEventListener('scroll', remember, {passive: true});
 
@@ -120,7 +164,8 @@ function showError(message: string) {
   status.hidden = false;
 }
 
-async function display(data: Uint8Array, id: string) {
+async function display(data: Uint8Array, next: PageLayout) {
+  const {id} = next;
   const task = getDocument({data, worker, useWasm: false});
   loading = task;
   try {
@@ -134,6 +179,7 @@ async function display(data: Uint8Array, id: string) {
     if (state.id !== id) {
       state = {id, scale: 'page-width', top: 0, left: 0};
     }
+    layout = next;
     container.hidden = false;
     viewer.setDocument(pdf);
     const old = active;
@@ -148,11 +194,13 @@ window.addEventListener('message', event => {
   const message = event.data;
   if (message?.type === 'clear') {
     loading = undefined;
+    layout = undefined;
+    follow.clear();
     ready = false;
     container.hidden = true;
     showError('Preparing PDF…');
   }
-  if (message?.type === 'pdf') void display(message.bytes, message.id);
+  if (message?.type === 'pdf') void display(message.bytes, message);
   if (message?.type === 'error') showError(message.message);
 });
 try {

@@ -252,7 +252,39 @@ void test(
     const pdfView = await waitForText(page, 'Unsaved', '.textLayer');
     await checkTabs();
     await tab('Second.md').click();
-    await waitForText(page, 'Another document', '.textLayer');
+    const paged = await waitForText(page, 'Another document', '.textLayer');
+    const pdfMarker = paged.locator('#active-line[data-source-line="126"]');
+    await pdfMarker.waitFor();
+    await paged
+      .locator('.page[data-page-number="3"]')
+      .evaluate(element => element.scrollIntoView());
+    await number.filter({hasText: /^1\d\d$/}).waitFor();
+    const pdfText = paged
+      .locator('.page[data-page-number="3"] .textLayer span')
+      .filter({hasText: /Section/})
+      .nth(3);
+    const section = /Section\s+(\d+)/.exec((await pdfText.textContent()) ?? '');
+    assert.ok(section);
+    const sourceLine = Number(section[1]) * 2;
+    await pdfText.click();
+    await paged
+      .locator(`#active-line[data-source-line="${sourceLine}"]`)
+      .waitFor();
+    await page
+      .getByText(`Ln ${sourceLine + 1}, Col 1`, {exact: true})
+      .waitFor();
+    await editor
+      .locator('.view-line')
+      .nth(4)
+      .click({position: {x: 3, y: 6}});
+    await page.keyboard.press(
+      process.platform === 'darwin' ? 'Meta+ArrowUp' : 'Control+Home',
+    );
+    await number.filter({hasText: /^1$/}).waitFor();
+    await paged.waitForFunction(
+      () => document.getElementById('document')!.scrollTop === 0,
+    );
+    await paged.locator('#active-line[data-source-line="0"]').waitFor();
     await tab('Preview.md').click();
     await waitForText(page, 'Unsaved', '.textLayer');
     await pdfView.locator('#read').click();

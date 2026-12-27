@@ -45,3 +45,8 @@
 @media (max-width: 270px) {
   #in, #out {display: none}
 }
+#document #active-line {
+  left: var(--marker-left, 5px);
+  height: var(--marker-height, 12px);
+  background: #1474b8;
+}
