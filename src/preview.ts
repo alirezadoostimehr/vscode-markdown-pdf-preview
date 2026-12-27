@@ -6,9 +6,11 @@ import {
   workspace,
   type Disposable,
   type TextDocument,
+  type TextEditor,
   type Webview,
 } from 'vscode';
 
+import {EditorSync} from './editor_sync';
 import type {PdfCache} from './pdf_cache';
 import {renderReading} from './reading';
 
@@ -24,6 +26,7 @@ export function sourceFor(document: TextDocument) {
 export class Preview {
   private readonly subscriptions: Disposable[];
   private document?: TextDocument;
+  private sync?: EditorSync;
   private timer?: NodeJS.Timeout;
   private generation = 0;
   private ready = false;
@@ -64,8 +67,11 @@ export class Preview {
     this.setLayout(false);
   }
 
-  show(document: TextDocument | undefined) {
-    if (document === this.document) return;
+  show(document: TextDocument | undefined, editor?: TextEditor) {
+    const source = editor?.document === document ? editor : undefined;
+    if (document === this.document && this.sync?.editor === source) return;
+    this.sync?.dispose();
+    this.sync = source ? new EditorSync(source, this.webview) : undefined;
     this.invalidate();
     this.document = document;
     if (this.ready) {
@@ -91,6 +97,7 @@ export class Preview {
   private invalidate() {
     clearTimeout(this.timer);
     this.generation++;
+    this.sync?.pause();
   }
 
   private async refresh() {
@@ -112,8 +119,13 @@ export class Preview {
             name: basename(document.fileName),
             html: await renderReading(document.getText(), sourceFor(document)),
           };
-      if (generation === this.generation)
-        await this.webview.postMessage(message);
+      if (generation !== this.generation) return;
+      await this.webview.postMessage({
+        ...message,
+        revision: generation,
+        lineCount: document.lineCount,
+        sync: this.sync?.snapshot(generation),
+      });
     } catch (error) {
       if (generation !== this.generation) return;
       await this.webview.postMessage({
@@ -125,6 +137,7 @@ export class Preview {
 
   dispose() {
     this.invalidate();
+    this.sync?.dispose();
     this.document = undefined;
     for (const subscription of this.subscriptions) subscription.dispose();
   }

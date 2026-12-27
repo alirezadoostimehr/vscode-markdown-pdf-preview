@@ -64,6 +64,7 @@ void test(
         'workbench.startupEditor': 'none',
         'workbench.editor.openSideBySideDirection': 'down',
         'editor.minimap.enabled': false,
+        'editor.stickyScroll.enabled': false,
         'breadcrumbs.enabled': false,
         'chat.disableAIFeatures': true,
         'telemetry.telemetryLevel': 'off',
@@ -71,7 +72,16 @@ void test(
       }),
     );
     await copyFile('test/fixtures/Preview.md', source);
-    await writeFile(second, '# Another document');
+    await writeFile(
+      second,
+      [
+        '# Another document',
+        ...Array.from(
+          {length: 160},
+          (_, i) => 'Section ' + (i + 1) + ' with **content**.',
+        ),
+      ].join('\n\n'),
+    );
     await writeFile(third, '# A new file');
     await writeFile(other, 'Keep this tab open.');
     if (process.env.VSIX) {
@@ -190,6 +200,8 @@ void test(
         await page.mouse.up();
         break;
       }
+      await preview.locator('tr[data-line="11"] td').first().click();
+      await page.getByText('Ln 12, Col 1', {exact: true}).waitFor();
       await page.mouse.move(0, 0);
       await page.screenshot({path: process.env.PREVIEW_SCREENSHOT});
     }
@@ -199,7 +211,36 @@ void test(
     await tab('Notes.txt').click();
     await side.waitFor({state: 'hidden'});
     await tab('Second.md').click();
-    await waitForText(page, 'Another document');
+    const long = await waitForText(page, 'Another document');
+    await editor.click({position: {x: 7, y: 8}});
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await long.locator('#active-line[data-source-line="2"]').waitFor();
+    await page.mouse.wheel(0, 750);
+    await long.waitForFunction(
+      () => document.querySelector('article')!.scrollTop > 20,
+    );
+    const marker = long.locator('#active-line');
+    assert.equal(await marker.getAttribute('data-source-line'), '2');
+    // Revealing a source range should not change the cursor or cause the
+    // preview to jump back in response to the editor's scroll event.
+    const number = page
+      .locator('.margin-view-overlays .line-numbers:visible')
+      .first();
+    const article = long.locator('article');
+    await long
+      .locator('p[data-line="120"]')
+      .evaluate(element => element.scrollIntoView());
+    const top = await article.evaluate(element => element.scrollTop);
+    await number.filter({hasText: /^121$/}).waitFor();
+    assert.equal(await marker.getAttribute('data-source-line'), '2');
+    await long.locator('p[data-line="126"]').click();
+    await long.locator('#active-line[data-source-line="126"]').waitFor();
+    await page.getByText('Ln 127, Col 1', {exact: true}).waitFor();
+    assert.equal(await article.evaluate(element => element.scrollTop), top);
+    await article.evaluate(element => (element.scrollTop = 0));
+    await number.filter({hasText: /^1$/}).waitFor();
+    assert.equal(await marker.getAttribute('data-source-line'), '126');
     await checkNewFile('split');
     await tab('Preview.md').click();
     await waitForText(page, 'Choose your view');

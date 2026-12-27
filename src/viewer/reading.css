@@ -63,3 +63,4 @@ table {
 th, td {border: 1px solid var(--border); padding: 0.4em 0.75em}
 th:not([align]) {text-align: left}
 th, tbody tr:nth-child(even) {background: #8881}
+article #active-line {left: max(4px, calc(5% - 11px), calc(50% - 385px))}

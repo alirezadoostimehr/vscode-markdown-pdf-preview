@@ -104,7 +104,7 @@ export function activate(context: ExtensionContext) {
   async function showSide(document?: TextDocument) {
     const wasOpen = !!sideDocument;
     sideDocument = document;
-    sidebar?.preview.show(document);
+    sidebar?.preview.show(document, window.activeTextEditor);
     // Removing the last view alone can leave an empty secondary sidebar.
     // Leave it alone if the user has switched to another view such as Chat.
     if (!document && sidebar?.view.visible) {
@@ -199,7 +199,7 @@ export function activate(context: ExtensionContext) {
       resolveWebviewView(view) {
         const preview = createPreview(view.webview);
         sidebar = {view, preview};
-        preview.show(sideDocument);
+        preview.show(sideDocument, window.activeTextEditor);
         view.onDidDispose(() => {
           preview.dispose();
           if (sidebar?.view === view) sidebar = undefined;

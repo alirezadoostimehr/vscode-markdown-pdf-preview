@@ -1,13 +1,32 @@
 import DOMPurify from 'dompurify';
 
+import {Follow, type ScrollMessage} from './follow';
+
 declare function acquireVsCodeApi(): {
-  postMessage(message: {type: 'ready' | 'pages' | 'export'}): void;
+  postMessage(
+    message: ScrollMessage | {type: 'ready' | 'pages' | 'export'},
+  ): void;
 };
 
 const host = acquireVsCodeApi();
 const article = document.querySelector('article')!;
 const file = document.getElementById('name')!;
 let current: string | undefined;
+const follow = new Follow(
+  article,
+  () => {
+    const origin = article.getBoundingClientRect().top - article.scrollTop;
+    return Array.from(
+      article.querySelectorAll<HTMLElement>('[data-line]'),
+      node => {
+        const box = node.getBoundingClientRect();
+        const inset = Math.min(8, Math.max(0, (box.height - 18) / 2));
+        return {line: Number(node.dataset.line), top: box.top - origin + inset};
+      },
+    );
+  },
+  message => host.postMessage(message),
+);
 
 document.getElementById('pages')!.onclick = () =>
   host.postMessage({type: 'pages'});
@@ -17,11 +36,13 @@ document.getElementById('export')!.onclick = () =>
 window.addEventListener('message', event => {
   const message = event.data;
   if (message?.type === 'clear') {
+    follow.clear();
     file.textContent = file.title = '';
     article.replaceChildren();
     return;
   }
   if (message?.type === 'error') {
+    follow.clear();
     article.textContent = message.message;
     return;
   }
@@ -77,5 +98,6 @@ window.addEventListener('message', event => {
     }) ?? '',
   );
   article.scrollTop = top;
+  follow.show(message);
 });
 host.postMessage({type: 'ready'});

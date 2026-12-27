@@ -58,3 +58,14 @@ svg {
   padding: 0 9px;
 }
 #export:hover:enabled {background: var(--vscode-button-hoverBackground)}
+#active-line {
+  position: absolute;
+  top: 0;
+  left: 5px;
+  height: 18px;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--accent);
+  pointer-events: none;
+  z-index: 3;
+}
