@@ -33,11 +33,17 @@ export class EditorSync {
         if (event.textEditor !== editor || !this.revision) return;
         const first = this.firstLine();
         if (first === this.lastTop) return;
+        const previous = this.lastTop;
         this.lastTop = first;
-        // A smooth reveal can deliver several intermediate scroll events.
+        // Ignore intermediate events from a smooth reveal only while they
+        // approach its target. A new gesture can reverse direction at once.
         if (this.reveal && performance.now() < this.reveal.expires) {
-          if (Math.floor(first) === this.reveal.line) this.reveal = undefined;
-          return;
+          const target = this.reveal.line;
+          if (Math.floor(first) === target) {
+            this.reveal = undefined;
+            return;
+          }
+          if (Math.abs(first - target) < Math.abs(previous - target)) return;
         }
         this.reveal = undefined;
         this.send('scroll', first);
@@ -73,8 +79,9 @@ export class EditorSync {
   private firstLine() {
     const start = this.editor.visibleRanges[0]?.start;
     if (!start) return 0;
-    const length = this.editor.document.lineAt(start.line).text.length;
-    return start.line + start.character / (length + 1);
+    const {line, character} = this.editor.document.validatePosition(start);
+    const length = this.editor.document.lineAt(line).text.length;
+    return line + character / (length + 1);
   }
 
   private mark(line: number) {

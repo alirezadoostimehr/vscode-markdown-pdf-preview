@@ -121,8 +121,11 @@ export class Follow {
     const view = this.container;
     const y = event.clientY - view.getBoundingClientRect().top + view.scrollTop;
     // Several soft Markdown lines can share one row of rendered text.
-    const span = event.target.closest<HTMLElement>('span[data-line]');
-    const line = span ? Number(span.dataset.line) : this.map.hit(y);
+    const anchor = event.target.closest<HTMLElement>('[data-line]');
+    const line =
+      anchor && !anchor.querySelector('[data-line]')
+        ? Number(anchor.dataset.line)
+        : this.map.hit(y);
     this.select(line, false);
     if (this.layout.sync)
       this.post({type: 'select', revision: this.layout.revision, line});

@@ -9,6 +9,7 @@ article {
   position: absolute;
   inset: var(--toolbar) 0 0;
   overflow: auto;
+  overflow-anchor: none;
   padding: 0 max(5%, (100% - 740px) / 2) 2em;
   color: var(--vscode-editor-foreground);
   font-size: 14px;

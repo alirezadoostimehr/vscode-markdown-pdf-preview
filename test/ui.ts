@@ -38,6 +38,27 @@ async function waitForText(page: Page, text: string, selector = 'article') {
   throw new Error('Missing preview text: ' + text);
 }
 
+async function waitForTopLine(page: Page, minimum: number, maximum = minimum) {
+  // Monaco recycles its gutter nodes. DOM order can differ from screen order.
+  await page.waitForFunction(
+    ([min, max]) => {
+      let top = Infinity;
+      let line = 0;
+      for (const node of document.querySelectorAll(
+        '.margin-view-overlays .line-numbers',
+      )) {
+        const box = node.getBoundingClientRect();
+        if (box.height && box.top < top) {
+          top = box.top;
+          line = Number(node.textContent);
+        }
+      }
+      return line >= min && line <= max;
+    },
+    [minimum, maximum],
+  );
+}
+
 void test(
   'follow Markdown files in one view and export the latest unsaved edit',
   {timeout: 90000},
@@ -186,6 +207,8 @@ void test(
     const right = await side.boundingBox();
     assert.ok(left && right && right.x > left.x);
     assert.equal(existsSync(target), false);
+    await preview.locator('p span[data-line="3"]').first().click();
+    await page.getByText('Ln 4, Col 1', {exact: true}).waitFor();
     if (process.env.PREVIEW_SCREENSHOT) {
       // Exercise VS Code's resize handle and capture the wider preview.
       const divider = page.locator('.monaco-sash.vertical:visible');
@@ -224,23 +247,28 @@ void test(
     assert.equal(await marker.getAttribute('data-source-line'), '2');
     // Revealing a source range should not change the cursor or cause the
     // preview to jump back in response to the editor's scroll event.
-    const number = page
-      .locator('.margin-view-overlays .line-numbers:visible')
-      .first();
     const article = long.locator('article');
     await long
       .locator('p[data-line="120"]')
       .evaluate(element => element.scrollIntoView());
     const top = await article.evaluate(element => element.scrollTop);
-    await number.filter({hasText: /^121$/}).waitFor();
+    await waitForTopLine(page, 121);
     assert.equal(await marker.getAttribute('data-source-line'), '2');
     await long.locator('p[data-line="126"]').click();
     await long.locator('#active-line[data-source-line="126"]').waitFor();
     await page.getByText('Ln 127, Col 1', {exact: true}).waitFor();
     assert.equal(await article.evaluate(element => element.scrollTop), top);
     await article.evaluate(element => (element.scrollTop = 0));
-    await number.filter({hasText: /^1$/}).waitFor();
+    await waitForTopLine(page, 1);
     assert.equal(await marker.getAttribute('data-source-line'), '126');
+    // Immediately switch back to scrolling the source.
+    await editor.hover({position: {x: 7, y: 8}});
+    await page.mouse.wheel(0, 750);
+    await long.waitForFunction(
+      () => document.querySelector('article')!.scrollTop > 20,
+    );
+    await article.evaluate(element => (element.scrollTop = 0));
+    await waitForTopLine(page, 1);
     await checkNewFile('split');
     await tab('Preview.md').click();
     await waitForText(page, 'Choose your view');
@@ -258,7 +286,7 @@ void test(
     await paged
       .locator('.page[data-page-number="3"]')
       .evaluate(element => element.scrollIntoView());
-    await number.filter({hasText: /^1\d\d$/}).waitFor();
+    await waitForTopLine(page, 100, 199);
     const pdfText = paged
       .locator('.page[data-page-number="3"] .textLayer span')
       .filter({hasText: /Section/})
@@ -280,7 +308,7 @@ void test(
     await page.keyboard.press(
       process.platform === 'darwin' ? 'Meta+ArrowUp' : 'Control+Home',
     );
-    await number.filter({hasText: /^1$/}).waitFor();
+    await waitForTopLine(page, 1);
     await paged.waitForFunction(
       () => document.getElementById('document')!.scrollTop === 0,
     );
