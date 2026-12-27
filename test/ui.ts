@@ -23,22 +23,23 @@ const EXECUTABLE =
     ? '/Applications/Visual Studio Code.app/Contents/MacOS/Code'
     : '/usr/share/code/code');
 
-async function waitForPdf(page: Page, text: string) {
-  // VS Code recreates the webview frame when moving between groups.
+async function waitForText(page: Page, text: string, selector = 'article') {
+  // VS Code recreates the webview frame when switching layouts.
   for (let attempt = 0; attempt < 100; attempt++) {
-    const frame = page.frames().find(f => f.url().includes('/fake.html'));
-    if (frame) {
-      const layer = frame.locator('.textLayer').first();
+    for (const frame of page
+      .frames()
+      .filter(f => f.url().includes('/fake.html'))) {
+      const layer = frame.locator(selector).first();
       const value = await layer.textContent({timeout: 200}).catch(() => null);
       if (value?.includes(text)) return frame;
     }
     await delay(100);
   }
-  throw new Error('Missing PDF text: ' + text);
+  throw new Error('Missing preview text: ' + text);
 }
 
 void test(
-  'switch views, preserve tabs and export the latest unsaved edit',
+  'follow Markdown files in one view and export the latest unsaved edit',
   {timeout: 90000},
   async t => {
     // Keep the path short enough for macOS domain sockets.
@@ -47,6 +48,8 @@ void test(
     );
     const profile = join(temp, 'profile');
     const source = join(temp, 'Preview.md');
+    const second = join(temp, 'Second.md');
+    const third = join(temp, 'New.md');
     const target = join(temp, 'Preview.pdf');
     const other = join(temp, 'Notes.txt');
     const args = [
@@ -68,6 +71,8 @@ void test(
       }),
     );
     await copyFile('test/fixtures/Preview.md', source);
+    await writeFile(second, '# Another document');
+    await writeFile(third, '# A new file');
     await writeFile(other, 'Keep this tab open.');
     if (process.env.VSIX) {
       execFileSync(
@@ -89,6 +94,7 @@ void test(
         '--disable-gpu',
         '--new-window',
         other,
+        second,
         source,
       ],
     });
@@ -100,7 +106,7 @@ void test(
     page.setDefaultTimeout(12000);
     const tabs = page.locator('.tabs-container');
     const picker = page
-      .locator('.editor-actions .codicon-file-pdf:visible')
+      .locator('.editor-actions .codicon-book:visible')
       .first();
     async function choose(label: string) {
       await picker.click();
@@ -109,43 +115,108 @@ void test(
         .getByText(label, {exact: true})
         .click();
     }
-    const split = 'Markdown and PDF side by side';
-    await tabs.getByText('Preview.md', {exact: true}).first().click();
-    await choose(split);
-    const preview = await waitForPdf(page, 'Choose your view');
+    const split = 'Markdown and Preview side by side';
     const groups = page.locator('.editor-group-container');
+    const side = page.locator('.part.auxiliarybar');
+    const editor = page.locator('.view-lines:visible').first();
+    const tab = (name: string) => tabs.getByText(name, {exact: true}).first();
+    const checkTabs = async () => {
+      assert.equal(await groups.count(), 1);
+      assert.equal(await tabs.locator('.tab').count(), 3);
+      for (const name of ['Notes.txt', 'Second.md', 'Preview.md']) {
+        assert.equal(await tabs.getByText(name, {exact: true}).count(), 1);
+      }
+    };
+    await tab('Preview.md').click();
+    await side.waitFor({state: 'hidden'});
+    await choose(split);
+    const preview = await waitForText(page, 'Choose your view');
+    const policy = await preview
+      .locator('meta[http-equiv="Content-Security-Policy"]')
+      .getAttribute('content');
+    assert.match(policy ?? '', /default-src 'none'/);
+    assert.equal(await preview.locator('article table').count(), 1);
+    assert.equal(
+      await preview.locator('input[type=checkbox]:checked').count(),
+      2,
+    );
+    await checkTabs();
     const left = await groups.first().boundingBox();
-    const right = await groups.last().boundingBox();
+    const right = await side.boundingBox();
     assert.ok(left && right && right.x > left.x);
     assert.equal(existsSync(target), false);
     if (process.env.PREVIEW_SCREENSHOT) {
-      await preview.locator('.page canvas').first().waitFor();
       await page.screenshot({path: process.env.PREVIEW_SCREENSHOT});
     }
-    const editor = page.locator('.view-lines').first();
+    await page.keyboard.press('F1');
+    const quickInput = page
+      .locator('.quick-input-widget input:visible')
+      .first();
+    await quickInput.waitFor();
+    await page.keyboard.insertText('Developer: Reload Window');
+    await Promise.all([
+      page.waitForEvent('domcontentloaded'),
+      page.keyboard.press('Enter'),
+    ]);
+    await waitForText(page, 'Choose your view');
+    await checkTabs();
+    await tab('Notes.txt').click();
+    await side.waitFor({state: 'hidden'});
+    await tab('Second.md').click();
+    await waitForText(page, 'Another document');
+    await page.keyboard.press('ControlOrMeta+p');
+    await quickInput.waitFor();
+    await page.keyboard.insertText(third);
+    await page
+      .locator('.quick-input-widget')
+      .getByText('New.md', {exact: true})
+      .first()
+      .click();
+    await waitForText(page, 'A new file');
+    assert.equal(await tabs.locator('.tab').count(), 4);
+    await page.keyboard.press('ControlOrMeta+w');
+    await tab('New.md').waitFor({state: 'detached'});
+    await tab('Preview.md').click();
+    await waitForText(page, 'Choose your view');
     await editor.click({position: {x: 3, y: 7}});
     await page.keyboard.press('Home');
     await page.keyboard.insertText('Unsaved ');
-    await waitForPdf(page, 'Unsaved');
-    await choose('Only PDF');
-    await groups.nth(1).waitFor({state: 'detached'});
-    await waitForPdf(page, 'Unsaved');
+    const edited = await waitForText(page, 'Unsaved');
+    await edited.locator('#pages').click();
+    const pdfView = await waitForText(page, 'Unsaved', '.textLayer');
+    await checkTabs();
+    await tab('Second.md').click();
+    await waitForText(page, 'Another document', '.textLayer');
+    await tab('Preview.md').click();
+    await waitForText(page, 'Unsaved', '.textLayer');
+    await pdfView.locator('#read').click();
+    await waitForText(page, 'Unsaved');
+    await choose('Only Preview');
+    await side.waitFor({state: 'hidden'});
+    await editor.waitFor({state: 'hidden'});
+    await waitForText(page, 'Unsaved');
+    await checkTabs();
+    await tab('Second.md').click();
+    await waitForText(page, 'Another document');
+    await editor.waitFor({state: 'hidden'});
+    await checkTabs();
+    await tab('Preview.md').click();
+    await waitForText(page, 'Unsaved');
     await choose(split);
-    await groups.nth(1).waitFor();
-    const updated = await waitForPdf(page, 'Unsaved');
+    await editor.waitFor();
+    const updated = await waitForText(page, 'Unsaved');
     await updated.locator('#export').click();
-    const dialog = page.locator('.quick-input-widget input:visible').first();
-    await dialog.waitFor();
+    await quickInput.waitFor();
     await page.keyboard.press('Escape');
-    await dialog.waitFor({state: 'hidden'});
+    await quickInput.waitFor({state: 'hidden'});
     assert.equal(existsSync(target), false);
 
     await editor.click({position: {x: 3, y: 7}});
     await page.keyboard.press('Home');
     await page.keyboard.insertText('Latest ');
     await updated.locator('#export').click();
-    await dialog.waitFor();
-    assert.ok((await dialog.inputValue()).endsWith('/Preview.pdf'));
+    await quickInput.waitFor();
+    assert.ok((await quickInput.inputValue()).endsWith('/Preview.pdf'));
     await page.keyboard.press('Enter');
     for (let i = 0; i < 100 && !existsSync(target); i++) await delay(50);
     const data = await readFile(target);
@@ -163,16 +234,12 @@ void test(
     }
     assert.doesNotMatch(await readFile(source, 'utf8'), /Unsaved/);
     await choose('Only Markdown');
-    await groups.nth(1).waitFor({state: 'detached'});
-    await choose('Only PDF');
-    await waitForPdf(page, 'Latest Unsaved');
-    await choose('Only Markdown');
+    await side.waitFor({state: 'hidden'});
+    await tab('Second.md').click();
     await editor.waitFor();
-    assert.equal(await tabs.getByText('Notes.txt', {exact: true}).count(), 1);
+    await tab('Preview.md').click();
+    await editor.waitFor();
     assert.match(await editor.innerText(), /Latest\s+Unsaved/);
-    assert.equal(
-      await tabs.getByText('PDF · Preview.md', {exact: true}).count(),
-      0,
-    );
+    await checkTabs();
   },
 );

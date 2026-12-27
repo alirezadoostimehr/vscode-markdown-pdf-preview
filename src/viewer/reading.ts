@@ -16,6 +16,11 @@ document.getElementById('export')!.onclick = () =>
 
 window.addEventListener('message', event => {
   const message = event.data;
+  if (message?.type === 'clear') {
+    file.textContent = file.title = '';
+    article.replaceChildren();
+    return;
+  }
   if (message?.type === 'error') {
     article.textContent = message.message;
     return;

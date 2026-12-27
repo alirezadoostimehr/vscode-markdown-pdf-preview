@@ -1,7 +1,7 @@
 {
   "name": "vscode-markdown-pdf-preview",
   "displayName": "Markdown PDF Preview",
-  "description": "Switch between Markdown and a live PDF, view both side by side, and export the preview offline.",
+  "description": "Use one live preview that follows your Markdown files, read in the current tab, and export PDFs offline.",
   "version": "0.1.0",
   "publisher": "alirezadoostimehr",
   "private": true,
@@ -72,7 +72,7 @@
         "command": "markdownPdfPreview.chooseView",
         "category": "Markdown PDF",
         "title": "Choose View...",
-        "icon": "$(file-pdf)"
+        "icon": "$(book)"
       },
       {
         "command": "markdownPdfPreview.export",
@@ -84,18 +84,49 @@
       "editor/title": [
         {
           "command": "markdownPdfPreview.chooseView",
-          "when": "resourceLangId == markdown || activeWebviewPanelId == markdownPdfPreview.pdf",
+          "when": "resourceLangId == markdown || activeCustomEditorId == markdownPdfPreview.reader",
           "group": "navigation@0"
         }
       ],
       "commandPalette": [
         {
           "command": "markdownPdfPreview.chooseView",
-          "when": "resourceLangId == markdown || activeWebviewPanelId == markdownPdfPreview.pdf"
+          "when": "resourceLangId == markdown || activeCustomEditorId == markdownPdfPreview.reader"
         },
         {
           "command": "markdownPdfPreview.export",
-          "when": "resourceLangId == markdown || activeWebviewPanelId == markdownPdfPreview.pdf"
+          "when": "resourceLangId == markdown || activeCustomEditorId == markdownPdfPreview.reader"
+        }
+      ]
+    },
+    "customEditors": [
+      {
+        "viewType": "markdownPdfPreview.reader",
+        "displayName": "Markdown Live Preview",
+        "selector": [
+          {
+            "filenamePattern": "*.{md,markdown,mdown,mkdn,mkd,mdwn,mdtxt,mdtext,mdx,rmd}"
+          }
+        ],
+        "priority": "option"
+      }
+    ],
+    "viewsContainers": {
+      "secondarySidebar": [
+        {
+          "id": "markdownPdfPreviewSidebar",
+          "title": "Markdown Preview",
+          "icon": "$(book)"
+        }
+      ]
+    },
+    "views": {
+      "markdownPdfPreviewSidebar": [
+        {
+          "id": "markdownPdfPreview.live",
+          "name": "Markdown Preview",
+          "type": "webview",
+          "when": "markdownPdfPreview.showSide"
         }
       ]
     }
@@ -110,5 +141,8 @@
   },
   "files": [
     "dist/**"
+  ],
+  "activationEvents": [
+    "onLanguage:markdown"
   ]
 }

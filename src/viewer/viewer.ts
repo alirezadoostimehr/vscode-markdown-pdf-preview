@@ -134,6 +134,7 @@ async function display(data: Uint8Array, id: string) {
     if (state.id !== id) {
       state = {id, scale: 'page-width', top: 0, left: 0};
     }
+    container.hidden = false;
     viewer.setDocument(pdf);
     const old = active;
     active = task;
@@ -145,6 +146,12 @@ async function display(data: Uint8Array, id: string) {
 
 window.addEventListener('message', event => {
   const message = event.data;
+  if (message?.type === 'clear') {
+    loading = undefined;
+    ready = false;
+    container.hidden = true;
+    showError('Preparing PDF…');
+  }
   if (message?.type === 'pdf') void display(message.bytes, message.id);
   if (message?.type === 'error') showError(message.message);
 });

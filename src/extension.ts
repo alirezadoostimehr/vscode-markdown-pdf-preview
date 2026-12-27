@@ -1,37 +1,45 @@
-import {dirname} from 'node:path';
-
 import {
   commands,
+  TabInputCustom,
   TabInputText,
   Uri,
-  ViewColumn,
   window,
   workspace,
   type ExtensionContext,
+  type Tab,
   type TextDocument,
+  type Webview,
+  type WebviewView,
 } from 'vscode';
 
 import {PdfCache} from './pdf_cache';
-import {Preview} from './preview';
+import {Preview, sourceFor} from './preview';
 import {Renderer} from './renderer';
 
+const READER = 'markdownPdfPreview.reader';
+const SIDEBAR = 'markdownPdfPreview.live';
 const MODES = [
   {label: 'Only Markdown', mode: 'markdown'},
-  {label: 'Only PDF', mode: 'pdf'},
-  {label: 'Markdown and PDF side by side', mode: 'split'},
+  {label: 'Only Preview', mode: 'preview'},
+  {label: 'Markdown and Preview side by side', mode: 'split'},
 ] as const;
+type Mode = (typeof MODES)[number]['mode'];
 
-function sourceColumn(document: TextDocument): ViewColumn {
-  const editor = window.visibleTextEditors.find(e => e.document === document);
-  if (editor?.viewColumn) return editor.viewColumn;
-  const uri = document.uri.toString();
-  const group = window.tabGroups.all.find(group =>
-    group.tabs.some(
-      tab =>
-        tab.input instanceof TabInputText && tab.input.uri.toString() === uri,
-    ),
-  );
-  return group?.viewColumn ?? ViewColumn.Active;
+function activeMarkdown() {
+  const input = window.tabGroups.activeTabGroup.activeTab?.input;
+  const reader = input instanceof TabInputCustom && input.viewType === READER;
+  if (!reader && !(input instanceof TabInputText)) return;
+  const document = reader
+    ? workspace.textDocuments.find(
+        d => d.uri.toString() === input.uri.toString(),
+      )
+    : window.activeTextEditor?.document;
+  if (
+    document?.languageId !== 'markdown' ||
+    document.uri.toString() !== input.uri.toString()
+  )
+    return;
+  return {document, reader};
 }
 
 async function exportPdf(document: TextDocument, cache: PdfCache) {
@@ -63,110 +71,154 @@ export function activate(context: ExtensionContext) {
   const dist = Uri.joinPath(context.extensionUri, 'dist');
   const assets = Uri.joinPath(dist, 'viewer');
   const renderer = new Renderer(dist.fsPath);
-  const previews = new Map<TextDocument, Preview>();
-
-  function currentDocument() {
-    for (const preview of previews.values()) {
-      if (preview.panel.active) return preview.document;
-    }
-    const document = window.activeTextEditor?.document;
-    return document?.languageId === 'markdown' ? document : undefined;
-  }
+  const caches = new WeakMap<TextDocument, PdfCache>();
+  const selectedMode = () =>
+    context.globalState.get<Mode>('viewMode', 'markdown');
+  let sidebar: {view: WebviewView; preview: Preview} | undefined;
+  let sideDocument: TextDocument | undefined;
 
   function cacheFor(document: TextDocument) {
-    return (
-      previews.get(document)?.cache ??
-      new PdfCache(document, markdown => {
-        const file = document.uri.fsPath;
-        const root =
-          workspace.getWorkspaceFolder(document.uri)?.uri.fsPath ??
-          dirname(file);
-        const source =
-          workspace.isTrusted && document.uri.scheme === 'file'
-            ? {file, root}
-            : undefined;
-        return renderer.render(markdown, source);
-      })
+    let cache = caches.get(document);
+    if (!cache) {
+      cache = new PdfCache(document, markdown =>
+        renderer.render(markdown, sourceFor(document)),
+      );
+      caches.set(document, cache);
+    }
+    return cache;
+  }
+
+  function save(document: TextDocument) {
+    return exportPdf(document, cacheFor(document)).catch(report);
+  }
+
+  function createPreview(webview: Webview) {
+    return new Preview(
+      webview,
+      assets,
+      cacheFor,
+      document => void save(document),
     );
   }
 
-  async function chooseView(document: TextDocument) {
-    const choice = await window.showQuickPick(MODES, {
-      title: 'Markdown PDF',
-      placeHolder: 'Choose a view',
-    });
-    if (!choice || document.isClosed) return;
-
-    // Pin the source in its existing group even when it was a preview tab.
-    // Hiding it under a PDF must never close or save an unsaved document.
-    const editor = await window.showTextDocument(document, {
-      viewColumn: sourceColumn(document),
-      preview: false,
-    });
-    const existing = previews.get(document);
-    if (choice.mode === 'markdown') {
-      existing?.dispose();
-      return;
+  async function showSide(document?: TextDocument) {
+    const wasOpen = !!sideDocument;
+    sideDocument = document;
+    sidebar?.preview.show(document);
+    // Removing the last view alone can leave an empty secondary sidebar.
+    // Leave it alone if the user has switched to another view such as Chat.
+    if (!document && sidebar?.view.visible) {
+      await commands.executeCommand('workbench.action.closeAuxiliaryBar');
     }
-
-    const source = editor.viewColumn ?? ViewColumn.Active;
-    let column = source;
-    if (choice.mode === 'split') {
-      if (existing?.panel.viewColumn && existing.panel.viewColumn !== source) {
-        column = existing.panel.viewColumn;
-      } else {
-        // Respect existing tabs and guarantee a horizontal split even when
-        // the user's default direction for opening editors is down.
-        await commands.executeCommand('workbench.action.newGroupRight');
-        column = window.tabGroups.activeTabGroup.viewColumn;
-      }
-    }
-
-    if (existing) {
-      existing.panel.reveal(column);
-    } else {
-      const cache = cacheFor(document);
-      const preview = new Preview(
-        document,
-        cache,
-        assets,
-        column,
-        () => void exportPdf(document, cache).catch(report),
-        () => previews.delete(document),
+    if (wasOpen !== !!document) {
+      await commands.executeCommand(
+        'setContext',
+        'markdownPdfPreview.showSide',
+        !!document,
       );
-      previews.set(document, preview);
     }
-    if (choice.mode === 'split') {
-      await window.showTextDocument(document, {
-        viewColumn: source,
-        preview: false,
-      });
+    if (!document || document !== sideDocument || sidebar?.view.visible) return;
+    if (sidebar) {
+      sidebar.view.show(true);
+    } else {
+      await commands.executeCommand(SIDEBAR + '.focus', {preserveFocus: true});
     }
   }
 
-  context.subscriptions.push(
-    commands.registerCommand('markdownPdfPreview.chooseView', () => {
-      const document = currentDocument();
-      if (document) return chooseView(document).catch(report);
-      return undefined;
-    }),
-    commands.registerCommand('markdownPdfPreview.export', () => {
-      const document = currentDocument();
-      if (document)
-        return exportPdf(document, cacheFor(document)).catch(report);
-      return undefined;
-    }),
-    workspace.onDidChangeTextDocument(({document, contentChanges}) => {
-      if (contentChanges.length) previews.get(document)?.schedule();
-    }),
-    workspace.onDidCloseTextDocument(document =>
-      previews.get(document)?.dispose(),
-    ),
-    {
-      dispose: () => {
-        for (const preview of previews.values()) preview.dispose();
-        renderer.dispose();
+  let last:
+    | {tab?: Tab; document?: TextDocument; reader?: boolean; mode: Mode}
+    | undefined;
+
+  async function update() {
+    const current = activeMarkdown();
+    const tab = window.tabGroups.activeTabGroup.activeTab;
+    const mode = selectedMode();
+    if (
+      last &&
+      last.tab === tab &&
+      last.mode === mode &&
+      last.document === current?.document &&
+      last.reader === current?.reader
+    )
+      return;
+    last = {tab, mode, ...current};
+    const needsReader = mode === 'preview';
+    if (current && current.reader !== needsReader) {
+      // Use VS Code's own "Reopen Editor With" action. Both editors share
+      // the text model, so there is no sibling tab to pin, save or close.
+      await commands.executeCommand(
+        'reopenActiveEditorWith',
+        needsReader ? READER : 'default',
+      );
+      return;
+    }
+    await showSide(mode === 'split' ? current?.document : undefined);
+  }
+
+  // Tab and text editor notifications arrive separately during one switch.
+  let timer: NodeJS.Timeout | undefined;
+  function schedule() {
+    clearTimeout(timer);
+    timer = setTimeout(() => void update().catch(report), 25);
+  }
+
+  async function chooseView() {
+    if (!activeMarkdown()) return;
+    const choice = await window.showQuickPick(
+      MODES.map(item => ({
+        ...item,
+        description: item.mode === selectedMode() ? 'Current' : undefined,
+      })),
+      {
+        title: 'Markdown Preview',
+        placeHolder: 'Choose a view for this and future Markdown files',
       },
-    },
+    );
+    if (!choice) return;
+    await context.globalState.update('viewMode', choice.mode);
+    last = undefined;
+    schedule();
+  }
+
+  context.subscriptions.push(
+    renderer,
+    window.registerCustomEditorProvider(
+      READER,
+      {
+        resolveCustomTextEditor(document: TextDocument, panel) {
+          const preview = createPreview(panel.webview);
+          preview.show(document);
+          panel.onDidDispose(() => preview.dispose());
+          panel.onDidChangeViewState(schedule);
+          schedule();
+        },
+      },
+      {webviewOptions: {enableFindWidget: true}},
+    ),
+    window.registerWebviewViewProvider(SIDEBAR, {
+      resolveWebviewView(view) {
+        const preview = createPreview(view.webview);
+        sidebar = {view, preview};
+        preview.show(sideDocument);
+        view.onDidDispose(() => {
+          preview.dispose();
+          if (sidebar?.view === view) sidebar = undefined;
+        });
+      },
+    }),
+    commands.registerCommand('markdownPdfPreview.chooseView', () =>
+      chooseView().catch(report),
+    ),
+    commands.registerCommand('markdownPdfPreview.export', () => {
+      const current = activeMarkdown();
+      if (current) return save(current.document);
+      return undefined;
+    }),
+    window.onDidChangeActiveTextEditor(schedule),
+    window.tabGroups.onDidChangeTabs(schedule),
+    window.tabGroups.onDidChangeTabGroups(schedule),
+    workspace.onDidOpenTextDocument(schedule),
+    {dispose: () => clearTimeout(timer)},
   );
+  schedule();
 }

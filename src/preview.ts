@@ -1,90 +1,131 @@
 import {readFileSync} from 'node:fs';
-import {basename} from 'node:path';
+import {basename, dirname} from 'node:path';
 
 import {
   Uri,
-  window,
+  workspace,
+  type Disposable,
   type TextDocument,
-  type ViewColumn,
-  type WebviewPanel,
+  type Webview,
 } from 'vscode';
 
 import type {PdfCache} from './pdf_cache';
+import {renderReading} from './reading';
 
+export function sourceFor(document: TextDocument) {
+  if (!workspace.isTrusted || document.uri.scheme !== 'file') return undefined;
+  const file = document.uri.fsPath;
+  const root =
+    workspace.getWorkspaceFolder(document.uri)?.uri.fsPath ?? dirname(file);
+  return {file, root};
+}
+
+/** One reusable reading surface, hosted by either a document or the sidebar. */
 export class Preview {
-  readonly panel: WebviewPanel;
+  private readonly subscriptions: Disposable[];
+  private document?: TextDocument;
   private timer?: NodeJS.Timeout;
+  private generation = 0;
   private ready = false;
-  private closed = false;
-  private delivered?: number;
+  private pages = false;
 
   constructor(
-    readonly document: TextDocument,
-    readonly cache: PdfCache,
-    assets: Uri,
-    column: ViewColumn,
-    onExport: () => void,
-    onClose: () => void,
+    private readonly webview: Webview,
+    private readonly assets: Uri,
+    private readonly cacheFor: (document: TextDocument) => PdfCache,
+    onExport: (document: TextDocument) => void,
   ) {
-    const html = readFileSync(
-      Uri.joinPath(assets, 'index.html').fsPath,
-      'utf8',
-    );
-    this.panel = window.createWebviewPanel(
-      'markdownPdfPreview.pdf',
-      'PDF · ' + basename(document.fileName),
-      column,
-      {
-        enableScripts: true,
-        enableFindWidget: true,
-        localResourceRoots: [assets],
-      },
-    );
-    const webview = this.panel.webview;
-    this.panel.onDidDispose(() => {
-      this.closed = true;
-      clearTimeout(this.timer);
-      onClose();
-    });
-    this.panel.onDidChangeViewState(() => {
-      if (!this.panel.visible) this.ready = false;
-    });
-    webview.onDidReceiveMessage(message => {
-      if (message?.type === 'ready') {
-        this.ready = true;
-        this.delivered = undefined;
-        void this.refresh();
-      } else if (message?.type === 'export') {
-        onExport();
-      }
-    });
-    webview.html = html
-      .replaceAll('{{source}}', webview.cspSource)
-      .replaceAll('{{assets}}', webview.asWebviewUri(assets).toString());
+    webview.options = {enableScripts: true, localResourceRoots: [assets]};
+    this.subscriptions = [
+      webview.onDidReceiveMessage(message => {
+        switch (message?.type) {
+          case 'ready':
+            this.ready = true;
+            void this.refresh();
+            break;
+          case 'export':
+            if (this.document) onExport(this.document);
+            break;
+          case 'pages':
+          case 'read':
+            this.setLayout(message.type === 'pages');
+            break;
+        }
+      }),
+      workspace.onDidChangeTextDocument(({document, contentChanges}) => {
+        if (document !== this.document || !contentChanges.length) return;
+        this.invalidate();
+        this.timer = setTimeout(
+          () => void this.refresh(),
+          this.pages ? 220 : 90,
+        );
+      }),
+    ];
+    this.setLayout(false);
   }
 
-  schedule() {
+  show(document: TextDocument | undefined) {
+    if (document === this.document) return;
+    this.invalidate();
+    this.document = document;
+    if (this.ready) {
+      void this.webview.postMessage({type: 'clear'});
+      void this.refresh();
+    }
+  }
+
+  private setLayout(pages: boolean) {
+    this.invalidate();
+    this.ready = false;
+    this.pages = pages;
+    const file = pages ? 'index.html' : 'reading.html';
+    const html = readFileSync(Uri.joinPath(this.assets, file).fsPath, 'utf8');
+    this.webview.html = html
+      .replaceAll('{{source}}', this.webview.cspSource)
+      .replaceAll(
+        '{{assets}}',
+        this.webview.asWebviewUri(this.assets).toString(),
+      );
+  }
+
+  private invalidate() {
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => void this.refresh(), 220);
+    this.generation++;
   }
 
   private async refresh() {
-    if (this.closed || !this.ready || !this.panel.visible) return;
+    const document = this.document;
+    if (!this.ready || !document || document.isClosed) return;
+    // File changes, edits and layout switches can overtake an in-flight render.
+    const generation = ++this.generation;
+    const id = document.uri.toString();
     try {
-      const {version, bytes} = await this.cache.latest();
-      if (this.closed || !this.ready || version === this.delivered) return;
-      this.delivered = version;
-      await this.panel.webview.postMessage({type: 'pdf', bytes});
+      const message = this.pages
+        ? {
+            type: 'pdf',
+            id,
+            bytes: (await this.cacheFor(document).latest()).bytes,
+          }
+        : {
+            type: 'reading',
+            id,
+            name: basename(document.fileName),
+            html: await renderReading(document.getText(), sourceFor(document)),
+          };
+      if (generation === this.generation)
+        await this.webview.postMessage(message);
     } catch (error) {
-      if (this.closed) return;
-      await this.panel.webview.postMessage({
+      if (generation !== this.generation) return;
+      await this.webview.postMessage({
         type: 'error',
-        message: 'Could not update the PDF. ' + String(error),
+        message: 'Could not update the preview. ' + String(error),
       });
     }
   }
 
   dispose() {
-    this.panel.dispose();
+    this.invalidate();
+    this.document = undefined;
+    for (const subscription of this.subscriptions) subscription.dispose();
   }
 }
