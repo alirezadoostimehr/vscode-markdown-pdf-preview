@@ -2,6 +2,7 @@ import {join} from 'node:path';
 import {Worker} from 'node:worker_threads';
 
 import type {Source} from './images';
+import type {RenderedPdf} from './render';
 
 export interface RenderRequest {
   id: number;
@@ -10,7 +11,7 @@ export interface RenderRequest {
 }
 
 export type RenderResponse =
-  {id: number; bytes: Uint8Array} | {id: number; error: string};
+  {id: number; result: RenderedPdf} | {id: number; error: string};
 
 /** Runs the CPU-intensive PDF layout outside the VS Code extension host. */
 export class Renderer {
@@ -18,14 +19,14 @@ export class Renderer {
   private nextId = 0;
   private readonly requests = new Map<
     number,
-    PromiseWithResolvers<Uint8Array>
+    PromiseWithResolvers<RenderedPdf>
   >();
 
   constructor(private readonly directory: string) {}
 
-  render(markdown: string, source?: Source): Promise<Uint8Array> {
+  render(markdown: string, source?: Source): Promise<RenderedPdf> {
     this.worker ??= this.start();
-    const request = Promise.withResolvers<Uint8Array>();
+    const request = Promise.withResolvers<RenderedPdf>();
     const id = this.nextId++;
     this.requests.set(id, request);
     this.worker.postMessage({id, markdown, source} satisfies RenderRequest);
@@ -38,7 +39,7 @@ export class Renderer {
       const request = this.requests.get(message.id);
       this.requests.delete(message.id);
       if ('error' in message) request?.reject(new Error(message.error));
-      else request?.resolve(message.bytes);
+      else request?.resolve(message.result);
     });
     worker.on('error', error => this.stop(worker, error));
     worker.on('exit', () =>

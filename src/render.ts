@@ -11,6 +11,32 @@ import type {
 } from 'pdfmake/interfaces';
 
 import {loadImages, type Images, type Source} from './images';
+import {codeStart, indexLines, tableLine} from './source_lines';
+
+export interface PdfPosition {
+  line: number;
+  page: number;
+  fraction: number;
+}
+
+export interface RenderedPdf {
+  bytes: Uint8Array;
+  positions: PdfPosition[];
+}
+
+interface BlockContext {
+  images: Images;
+  line: (token: Token) => number;
+}
+
+const TOP = 50;
+const BOTTOM = 52;
+
+// Named style references are exposed by pdfmake's layout callback. Unlike
+// PDF destinations or annotations they leave no trace in the exported file.
+function lineStyle(line: number) {
+  return 'source-' + line;
+}
 
 const INK = '#172133';
 const ACCENT = '#145f99';
@@ -131,7 +157,11 @@ function paragraph(tokens: Token[], images: Images, width: number): Content[] {
   return stack;
 }
 
-function list(token: Tokens.List, images: Images, width: number): Content {
+function list(
+  token: Tokens.List,
+  context: BlockContext,
+  width: number,
+): Content {
   const stack = token.items.map((item, index): Content => {
     const label = token.ordered
       ? String(Number(token.start) + index) + '.'
@@ -169,7 +199,7 @@ function list(token: Tokens.List, images: Images, width: number): Content {
     return {
       columns: [
         {...marker, width: token.ordered ? 26 : 12},
-        {stack: blocks(item.tokens, images, width - 33)},
+        {stack: blocks(item.tokens, context, width - 33)},
       ],
       columnGap: 7,
     };
@@ -177,13 +207,18 @@ function list(token: Tokens.List, images: Images, width: number): Content {
   return {stack, margin: [0, 1, 0, 4]};
 }
 
-function table(token: Tokens.Table, images: Images, width: number): Content {
+function table(
+  token: Tokens.Table,
+  context: BlockContext,
+  width: number,
+): Content {
   // Explicit widths keep an unbroken identifier from stretching every
   // column to its own minimum width.
   const cellWidth = Math.max(1, width / token.header.length - 12);
   const body = [token.header, ...token.rows].map((row, index) =>
     row.map(cell => ({
-      stack: paragraph(cell.tokens, images, cellWidth),
+      stack: paragraph(cell.tokens, context.images, cellWidth),
+      style: lineStyle(tableLine(context.line(token), index)),
       alignment: cell.align ?? ('left' as const),
       bold: cell.header,
       fillColor: cell.header ? '#e2ebf4' : index % 2 ? '#ffffff' : '#f6f8fb',
@@ -204,9 +239,15 @@ function table(token: Tokens.Table, images: Images, width: number): Content {
   };
 }
 
-function blocks(tokens: Token[], images: Images, width = 487): Content[] {
+function blocks(
+  tokens: Token[],
+  context: BlockContext,
+  width = 487,
+): Content[] {
   const content: Content[] = [];
   for (const token of tokens as MarkedToken[]) {
+    const line = context.line(token);
+    const style = lineStyle(line);
     switch (token.type) {
       case 'heading': {
         const title = inline(token.tokens);
@@ -215,6 +256,7 @@ function blocks(tokens: Token[], images: Images, width = 487): Content[] {
         if (!title.some(run => run.text)) break;
         content.push({
           text: title,
+          style,
           bold: true,
           color: INK,
           headlineLevel: token.depth,
@@ -231,7 +273,10 @@ function blocks(tokens: Token[], images: Images, width = 487): Content[] {
             body: [
               [
                 {
-                  text: token.text.replace(/\t/g, '    ') || ' ',
+                  stack: token.text.split('\n').map((text, i) => ({
+                    text: text.replace(/\t/g, '    ') || ' ',
+                    style: lineStyle(codeStart(token, line) + i),
+                  })),
                   font: 'Mono',
                   fontSize: 9,
                   color: INK,
@@ -252,7 +297,12 @@ function blocks(tokens: Token[], images: Images, width = 487): Content[] {
           table: {
             widths: ['*'],
             body: [
-              [{stack: blocks(token.tokens, images, width - 17), color: MUTED}],
+              [
+                {
+                  stack: blocks(token.tokens, context, width - 17),
+                  color: MUTED,
+                },
+              ],
             ],
           },
           layout: {
@@ -265,10 +315,10 @@ function blocks(tokens: Token[], images: Images, width = 487): Content[] {
         });
         break;
       case 'table':
-        content.push(table(token, images, width));
+        content.push(table(token, context, width));
         break;
       case 'list':
-        content.push(list(token, images, width));
+        content.push(list(token, context, width));
         break;
       case 'hr':
         content.push({
@@ -290,7 +340,8 @@ function blocks(tokens: Token[], images: Images, width = 487): Content[] {
       case 'paragraph':
       case 'text':
         content.push({
-          stack: paragraph(token.tokens ?? [token], images, width),
+          style,
+          stack: paragraph(token.tokens ?? [token], context.images, width),
           margin: [0, 0, 0, token.type === 'text' ? 3 : 8],
         });
         break;
@@ -299,7 +350,7 @@ function blocks(tokens: Token[], images: Images, width = 487): Content[] {
       case 'def':
         break;
       default:
-        content.push({text: token.raw, margin: [0, 0, 0, 8]});
+        content.push({text: token.raw, style, margin: [0, 0, 0, 8]});
     }
   }
   return content;
@@ -308,19 +359,36 @@ function blocks(tokens: Token[], images: Images, width = 487): Content[] {
 export async function renderPdf(
   markdown: string,
   source?: Source,
-): Promise<Uint8Array> {
+): Promise<RenderedPdf> {
   const tokens = marked.lexer(markdown, {gfm: true});
   const images = await loadImages(tokens, source);
-  const content = blocks(tokens, images);
+  const content = blocks(tokens, {images, line: indexLines(tokens)});
+  const positions: PdfPosition[] = [];
   const definition: TDocumentDefinitions = {
     content: content.length ? content : [' '],
     pageSize: 'A4',
-    pageMargins: [54, 50, 54, 52],
+    pageMargins: [54, TOP, 54, BOTTOM],
     defaultStyle: {font: 'Roboto', fontSize: 11, lineHeight: 1.28, color: INK},
-    pageBreakBefore: (node, queries) =>
-      !!node.headlineLevel &&
-      !queries.getFollowingNodesOnPage().length &&
-      !!queries.getNodesOnNextPage().length,
+    pageBreakBefore: (node, queries) => {
+      const moveHeading =
+        !!node.headlineLevel &&
+        !queries.getFollowingNodesOnPage().length &&
+        !!queries.getNodesOnNextPage().length;
+      if (typeof node.style === 'string' && node.style.startsWith('source-')) {
+        const line = Number(node.style.slice('source-'.length));
+        // All cells in a table row refer to the same Markdown line.
+        if (line > (positions.at(-1)?.line ?? -1)) {
+          const {pageNumber, top, pageInnerHeight} = node.startPosition;
+          positions.push({
+            line,
+            page: moveHeading ? pageNumber + 1 : pageNumber,
+            fraction:
+              (moveHeading ? TOP : top) / (pageInnerHeight + TOP + BOTTOM),
+          });
+        }
+      }
+      return moveHeading;
+    },
     footer: (page, pages) => ({
       text: page + '  /  ' + pages,
       alignment: 'right',
@@ -330,7 +398,8 @@ export async function renderPdf(
     }),
   };
   try {
-    return await pdfMake.createPdf(definition).getBuffer();
+    const bytes = await pdfMake.createPdf(definition).getBuffer();
+    return {bytes, positions};
   } catch (error) {
     // A damaged image can pass a header check but fail during PDF decoding.
     if (

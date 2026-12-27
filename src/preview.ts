@@ -111,7 +111,7 @@ export class Preview {
         ? {
             type: 'pdf',
             id,
-            bytes: (await this.cacheFor(document).latest()).bytes,
+            ...(await this.cacheFor(document).latest()),
           }
         : {
             type: 'reading',

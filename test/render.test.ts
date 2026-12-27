@@ -12,7 +12,7 @@ import {configurePdf, renderPdf} from '../src/render';
 configurePdf('dist/fonts');
 
 async function readPdf(markdown: string, source?: Source) {
-  const data = new Uint8Array(await renderPdf(markdown, source));
+  const data = new Uint8Array((await renderPdf(markdown, source)).bytes);
   const task = getDocument({data, useSystemFonts: false});
   try {
     const pdf = await task.promise;
@@ -153,4 +153,35 @@ void test('wrap a long identifier without pushing adjacent columns off the page'
   assert.match(page.text, /Complete/);
   assert.equal(page.text.split('q').length - 1, 220);
   assert.ok(page.right < 545, String(page.right));
+});
+
+void test('locate PDF rows and code lines across page breaks', async () => {
+  const rows = Array.from({length: 90}, (_, i) => '| Item ' + i + ' | Ready |');
+  const source = [
+    '# Overview',
+    '',
+    '- One',
+    '  - Two',
+    '',
+    'Name | Status',
+    '--- | ---',
+    ...rows,
+    '',
+    '```ts',
+    'let first = 1;',
+    'let second = 2;',
+    '```',
+  ];
+  const {positions} = await renderPdf(source.join('\n'));
+  assert.deepEqual(
+    positions.map(position => position.line),
+    [0, 2, 3, 5, ...rows.map((_, i) => i + 7), 99, 100],
+  );
+  assert.ok(positions.at(-1)!.page > 1);
+  let previous = 0;
+  for (const {page, fraction} of positions) {
+    assert.ok(fraction > 0 && fraction < 1);
+    assert.ok(page + fraction > previous);
+    previous = page + fraction;
+  }
 });

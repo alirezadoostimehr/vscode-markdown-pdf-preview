@@ -13,7 +13,8 @@ void test('the bundled worker associates concurrent PDFs with their sources', as
   const results = await Promise.all(
     drafts.map(draft => renderer.render('# ' + draft)),
   );
-  for (const [index, data] of results.entries()) {
+  for (const [index, {bytes: data, positions}] of results.entries()) {
+    assert.equal(positions[0].line, 0);
     const task = getDocument({data});
     try {
       const page = await (await task.promise).getPage(1);
