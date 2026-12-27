@@ -10,6 +10,8 @@ import type {
   TDocumentDefinitions,
 } from 'pdfmake/interfaces';
 
+import {loadImages, type Images, type Source} from './images';
+
 const INK = '#172133';
 const ACCENT = '#145f99';
 const MUTED = '#546477';
@@ -95,7 +97,41 @@ function inline(
   return parts.map(part => ({...style, ...part}));
 }
 
-function list(token: Tokens.List): Content {
+// A PDF image occupies a block. Preserve the text on either side of it.
+function paragraph(tokens: Token[], images: Images, width: number): Content[] {
+  const stack: Content[] = [];
+  let run: Token[] = [];
+  function flush() {
+    if (run.length) stack.push({text: inline(run)});
+    run = [];
+  }
+  for (const token of tokens as MarkedToken[]) {
+    const child =
+      token.type === 'link' && token.tokens.length === 1
+        ? token.tokens[0]
+        : token;
+    const image = child.type === 'image' ? images.get(child.href) : undefined;
+    if (!image) {
+      run.push(token);
+      continue;
+    }
+    flush();
+    const link =
+      token.type === 'link' && /^https?:\/\//i.test(token.href)
+        ? token.href
+        : undefined;
+    stack.push({
+      image: image.url,
+      fit: [Math.min(image.width, width), 600],
+      link,
+      margin: [0, 4],
+    });
+  }
+  flush();
+  return stack;
+}
+
+function list(token: Tokens.List, images: Images, width: number): Content {
   const stack = token.items.map((item, index): Content => {
     const label = token.ordered
       ? String(Number(token.start) + index) + '.'
@@ -133,7 +169,7 @@ function list(token: Tokens.List): Content {
     return {
       columns: [
         {...marker, width: token.ordered ? 26 : 12},
-        {stack: blocks(item.tokens)},
+        {stack: blocks(item.tokens, images, width - 33)},
       ],
       columnGap: 7,
     };
@@ -141,10 +177,10 @@ function list(token: Tokens.List): Content {
   return {stack, margin: [0, 1, 0, 4]};
 }
 
-function table(token: Tokens.Table): Content {
+function table(token: Tokens.Table, images: Images, width: number): Content {
   const body = [token.header, ...token.rows].map((row, index) =>
     row.map(cell => ({
-      text: inline(cell.tokens),
+      stack: paragraph(cell.tokens, images, width / token.header.length - 12),
       alignment: cell.align ?? ('left' as const),
       bold: cell.header,
       fillColor: cell.header ? '#e2ebf4' : index % 2 ? '#ffffff' : '#f6f8fb',
@@ -165,7 +201,7 @@ function table(token: Tokens.Table): Content {
   };
 }
 
-function blocks(tokens: Token[]): Content[] {
+function blocks(tokens: Token[], images: Images, width = 487): Content[] {
   const content: Content[] = [];
   for (const token of tokens as MarkedToken[]) {
     switch (token.type) {
@@ -207,7 +243,9 @@ function blocks(tokens: Token[]): Content[] {
         content.push({
           table: {
             widths: ['*'],
-            body: [[{stack: blocks(token.tokens), color: MUTED}]],
+            body: [
+              [{stack: blocks(token.tokens, images, width - 17), color: MUTED}],
+            ],
           },
           layout: {
             hLineWidth: () => 0,
@@ -219,10 +257,10 @@ function blocks(tokens: Token[]): Content[] {
         });
         break;
       case 'table':
-        content.push(table(token));
+        content.push(table(token, images, width));
         break;
       case 'list':
-        content.push(list(token));
+        content.push(list(token, images, width));
         break;
       case 'hr':
         content.push({
@@ -244,7 +282,7 @@ function blocks(tokens: Token[]): Content[] {
       case 'paragraph':
       case 'text':
         content.push({
-          text: inline(token.tokens ?? [token]),
+          stack: paragraph(token.tokens ?? [token], images, width),
           margin: [0, 0, 0, token.type === 'text' ? 3 : 8],
         });
         break;
@@ -259,8 +297,13 @@ function blocks(tokens: Token[]): Content[] {
   return content;
 }
 
-export async function renderPdf(markdown: string): Promise<Uint8Array> {
-  const content = blocks(marked.lexer(markdown, {gfm: true}));
+export async function renderPdf(
+  markdown: string,
+  source?: Source,
+): Promise<Uint8Array> {
+  const tokens = marked.lexer(markdown, {gfm: true});
+  const images = await loadImages(tokens, source);
+  const content = blocks(tokens, images);
   const definition: TDocumentDefinitions = {
     content: content.length ? content : [' '],
     pageSize: 'A4',
@@ -278,5 +321,17 @@ export async function renderPdf(markdown: string): Promise<Uint8Array> {
       margin: [0, 16, 54, 0],
     }),
   };
-  return pdfMake.createPdf(definition).getBuffer();
+  try {
+    return await pdfMake.createPdf(definition).getBuffer();
+  } catch (error) {
+    // A damaged image can pass a header check but fail during PDF decoding.
+    if (
+      images.size &&
+      error instanceof Error &&
+      error.message.startsWith('Invalid image')
+    ) {
+      return renderPdf(markdown);
+    }
+    throw error;
+  }
 }

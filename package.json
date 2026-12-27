@@ -46,6 +46,7 @@
   "dependencies": {
     "@expo-google-fonts/roboto-mono": "^0.4.2",
     "entities": "^9.0.0",
+    "image-size": "^2.4.0",
     "marked": "^18.4.4",
     "pdfmake": "^0.3.16"
   }

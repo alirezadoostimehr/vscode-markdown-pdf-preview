@@ -1,14 +1,18 @@
 import {strict as assert} from 'node:assert';
+import {mkdir, mkdtemp, rm, symlink, writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {test} from 'node:test';
 
-import {getDocument} from 'pdfjs-dist/legacy/build/pdf.mjs';
+import {getDocument, OPS} from 'pdfjs-dist/legacy/build/pdf.mjs';
 
+import type {Source} from '../src/images';
 import {configurePdf, renderPdf} from '../src/render';
 
 configurePdf('dist/fonts');
 
-async function readPdf(markdown: string) {
-  const data = new Uint8Array(await renderPdf(markdown));
+async function readPdf(markdown: string, source?: Source) {
+  const data = new Uint8Array(await renderPdf(markdown, source));
   const task = getDocument({data, useSystemFonts: false});
   try {
     const pdf = await task.promise;
@@ -25,6 +29,9 @@ async function readPdf(markdown: string) {
           .replace(/\s+/g, ' '),
         right: Math.max(...strings.map(item => item.transform[4] + item.width)),
         links,
+        hasImage: (await page.getOperatorList()).fnArray.includes(
+          OPS.paintImageXObject,
+        ),
       });
     }
     return pages;
@@ -99,4 +106,32 @@ void test('wrap long code lines within the page margins', async () => {
   );
   assert.match(page.text, /end/);
   assert.ok(page.right < 545, String(page.right));
+});
+
+void test('embed project images and preserve alt text for blocked paths', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'pdf-test-'));
+  t.after(() => rm(dir, {recursive: true, force: true}));
+  const root = join(dir, 'project');
+  await mkdir(root);
+  const image = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+    'base64',
+  );
+  await writeFile(join(root, 'my photo.png'), image);
+  await writeFile(join(dir, 'outside.png'), image);
+  await symlink(join(dir, 'outside.png'), join(root, 'alias.png'));
+  const markdown = [
+    'Before ![Inside](my%20photo.png) After',
+    '![Missing](none.png)',
+    '![Remote](https://example.org/p.png)',
+    '![Outside](../outside.png)',
+    '![Alias](alias.png)',
+  ].join('\n\n');
+  const [page] = await readPdf(markdown, {file: join(root, 'doc.md'), root});
+  assert.ok(page.hasImage);
+  assert.doesNotMatch(page.text, /Inside/);
+  assert.match(page.text, /Before.*After.*Missing.*Remote.*Outside.*Alias/);
+  const [restricted] = await readPdf(markdown);
+  assert.equal(restricted.hasImage, false);
+  assert.match(restricted.text, /Inside/);
 });
