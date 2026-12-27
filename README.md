@@ -2,10 +2,10 @@
 
 Choose a view once and it follows you from one Markdown file to the next.
 Read in the file’s own tab or keep one live preview beside your editor.
-The preview reflows as you resize it and updates as you type, including
-unsaved edits.
+Scroll either pane to follow the same passage in both. The preview reflows
+as you resize it and updates as you type, including unsaved edits.
 
-![Markdown source beside a live preview in the VS Code sidebar](docs/side-by-side.png)
+![Matching bars mark the selected table row in Markdown and the live preview](docs/side-by-side.png)
 
 ## Install
 
@@ -31,6 +31,19 @@ profile, including after a restart. The initial view is **Only Markdown**.
 
 Drag the divider to resize the sidebar. Switching to another file type
 hides the preview. Return to Markdown and it appears again.
+
+## Follow your place
+
+In **Markdown and Preview side by side**, scroll the source or the preview.
+The other pane follows without moving your cursor. Move the cursor in
+Markdown to mark the matching line in the preview with a small colored bar.
+Click a passage in the preview to move the Markdown cursor to that line.
+Dragging to select preview text leaves the cursor alone.
+
+This also works in **PDF pages**. When several Markdown lines flow into one
+paragraph, the marker shows the corresponding passage. Blank lines and
+hidden Markdown syntax use the surrounding content for alignment.
+The markers only appear in VS Code.
 
 ## Check page breaks and export
 
@@ -71,10 +84,11 @@ npm run package
 ```
 
 The package command produces a `.vsix` file in the repository root.
-Run `npm run test:ui` to check all three modes, new files, window reloads,
-unsaved edits, and export in an isolated VS Code profile. Set `VSCODE_EXECUTABLE` to the path of the
-desktop application binary if needed. To test an installed package, set
-`VSIX` to the package path and make the `code` CLI available on your PATH.
+Run `npm run test:ui` to check the three modes, new files, window reloads,
+scrolling, line selection, unsaved edits, and export in an isolated VS Code
+profile. Set `VSCODE_EXECUTABLE` to the path of the desktop application binary
+if needed. To test an installed package, set `VSIX` to the package path and
+make the `code` CLI available on your PATH.
 
 The code follows the [Google TypeScript style guide](https://google.github.io/styleguide/tsguide.html).
 Run `npm run fix` to apply automatic formatting and lint fixes.
