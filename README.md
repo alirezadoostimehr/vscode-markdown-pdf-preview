@@ -1,10 +1,11 @@
 # Markdown PDF Preview for VS Code
 
-Edit Markdown on the left and see the finished PDF on the right. The preview
-refreshes as you type, including unsaved edits. **Export PDF** saves the same
-pages you see in VS Code.
+Choose a view once and it follows you from one Markdown file to the next.
+Read in the file’s own tab or keep one live preview beside your editor.
+The preview reflows as you resize it and updates as you type, including
+unsaved edits.
 
-![Markdown source beside its PDF in VS Code, with a table, task list, quote, and code block](docs/side-by-side.png)
+![Markdown source beside a live preview in the VS Code sidebar](docs/side-by-side.png)
 
 ## Install
 
@@ -15,30 +16,38 @@ pages you see in VS Code.
 Use desktop VS Code 1.110 or later. The extension includes the PDF viewer,
 fonts, and renderer. It works offline without a separate browser or PDF tool.
 
-## Switch views
+## Choose a view
 
-Click the **PDF file icon** at the top right of the editor. You can also run
-**Markdown PDF: Choose View…** from the Command Palette.
+Open a Markdown file and click the **book icon** in the editor toolbar.
+You can also run **Markdown PDF: Choose View…** from the Command Palette.
+Your choice applies to Markdown files you open or return to in this VS Code
+profile, including after a restart. The initial view is **Only Markdown**.
 
 | View | What happens |
 | --- | --- |
-| **Only Markdown** | Return to the source and close its preview. |
-| **Only PDF** | Read the PDF in the current group. Your Markdown tab stays open with its edits intact. |
-| **Markdown and PDF side by side** | Edit on the left and see the live PDF on the right. |
+| **Only Markdown** | Edit the source with the preview hidden. |
+| **Only Preview** | Read formatted Markdown in the same tab. Use the book icon to switch back to editing. |
+| **Markdown and Preview side by side** | Edit the source while a single preview in the secondary sidebar follows the active Markdown file. |
 
-The same view picker is available in the PDF tab. Use the page number to jump
-to a page, **−** and **+** to zoom, and the zoom percentage to fit the page
-to the pane width.
+Drag the divider to resize the sidebar. Switching to another file type
+hides the preview. Return to Markdown and it appears again.
 
-Select **Export PDF** in the preview or run **Markdown PDF: Export PDF…** from
-the Command Palette. Choose a destination to save the latest version. Opening
-or saving Markdown alone creates no PDF file.
+## Check page breaks and export
+
+Select **PDF pages** inside the preview to see the A4 pages that will be
+exported. Use the page number to jump to a page, **−** and **+** to zoom,
+and the zoom percentage to fit the width. The back arrow returns to the
+continuous preview. Both layouts use the same space, without an extra PDF tab.
+
+Select **Export PDF** in either layout or run **Markdown PDF: Export PDF…**
+from the Command Palette. Choose a destination to save the latest version.
+The extension only writes a PDF when you export.
 
 ## Formatting and images
 
-The extension lays out A4 pages with standard Markdown and GitHub-style
-tables, task lists, strikethrough, and automatic links. Long code lines wrap,
-and table headers repeat across pages. Try [the sample document](test/fixtures/Preview.md).
+Both layouts support standard Markdown and GitHub-style tables, task lists,
+strikethrough, and automatic links. In PDFs, long code lines wrap and table
+headers repeat across pages. Try [the sample document](test/fixtures/Preview.md).
 
 - Use relative paths to local PNG and JPEG images. In a trusted workspace,
   images must stay within the project folder. For a standalone file, use
@@ -46,7 +55,7 @@ and table headers repeat across pages. Try [the sample document](test/fixtures/P
 - Remote, missing, or restricted images show their alt text. The same applies
   to images over 8 MiB or 16 megapixels. Restricted Mode keeps local images
   disabled.
-- Raw HTML, LaTeX, and Mermaid source remain text. The bundled Roboto and
+- Raw HTML, LaTeX, and Mermaid source remain text. The PDF’s Roboto and
   Roboto Mono fonts have limited coverage for some scripts and emoji.
 
 ## Build and test
@@ -62,8 +71,8 @@ npm run package
 ```
 
 The package command produces a `.vsix` file in the repository root.
-Run `npm run test:ui` to exercise the three modes, unsaved edits, and export
-in an isolated VS Code profile. Set `VSCODE_EXECUTABLE` to the path of the
+Run `npm run test:ui` to check all three modes, new files, window reloads,
+unsaved edits, and export in an isolated VS Code profile. Set `VSCODE_EXECUTABLE` to the path of the
 desktop application binary if needed. To test an installed package, set
 `VSIX` to the package path and make the `code` CLI available on your PATH.
 
