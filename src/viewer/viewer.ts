@@ -34,12 +34,16 @@ const container = document.querySelector<HTMLDivElement>('#document')!;
 const status = document.querySelector<HTMLDivElement>('#status')!;
 const page = document.querySelector<HTMLInputElement>('#page')!;
 const count = document.getElementById('count')!;
+const zoom = document.getElementById('zoom')!;
 const button = (id: string) =>
   document.querySelector<HTMLButtonElement>('#' + id)!;
 const events = new EventBus();
 const viewer = new PDFViewer({
   container,
   eventBus: events,
+  // The webview supplies its own page styling. Let PDF.js use the entire
+  // client width instead of reserving extra space for its default borders.
+  removePageBorders: true,
   annotationEditorMode: AnnotationEditorType.DISABLE,
   enableAutoLinking: false,
 });
@@ -102,7 +106,7 @@ function updateControls() {
   count.textContent = String(viewer.pagesCount);
   button('previous').disabled = viewer.currentPageNumber <= 1;
   button('next').disabled = viewer.currentPageNumber >= viewer.pagesCount;
-  button('fit').textContent = Math.round(viewer.currentScale * 100) + '%';
+  zoom.textContent = Math.round(viewer.currentScale * 100) + '%';
   for (const id of ['in', 'out', 'fit', 'export']) button(id).disabled = false;
 }
 
@@ -117,8 +121,17 @@ function remember() {
   host.setState(state);
 }
 
+function fitWidth() {
+  // Loading a page at its natural size can temporarily add a scrollbar.
+  // Refit if scaling the page changed the space available to it.
+  const width = container.clientWidth;
+  viewer.currentScaleValue = 'page-width';
+  if (container.clientWidth !== width) viewer.currentScaleValue = 'page-width';
+}
+
 events.on('pagesinit', () => {
-  viewer.currentScaleValue = state.scale;
+  if (state.scale === 'page-width') fitWidth();
+  else viewer.currentScaleValue = state.scale;
   container.scrollTo(state.left, state.top);
   ready = true;
   if (layout) follow.show(layout);
@@ -134,17 +147,15 @@ events.on('scalechanging', () => {
 container.addEventListener('scroll', remember, {passive: true});
 
 new ResizeObserver(() => {
-  if (ready && state.scale === 'page-width')
-    viewer.currentScaleValue = 'page-width';
-}).observe(container);
+  if (ready && state.scale === 'page-width' && container.clientWidth)
+    fitWidth();
+}).observe(container, {box: 'border-box'});
 
 button('previous').onclick = () => viewer.previousPage();
 button('next').onclick = () => viewer.nextPage();
 button('in').onclick = () => viewer.increaseScale();
 button('out').onclick = () => viewer.decreaseScale();
-button('fit').onclick = () => {
-  viewer.currentScaleValue = 'page-width';
-};
+button('fit').onclick = fitWidth;
 button('read').onclick = () => host.postMessage({type: 'read'});
 button('export').onclick = () => host.postMessage({type: 'export'});
 page.onfocus = () => page.select();

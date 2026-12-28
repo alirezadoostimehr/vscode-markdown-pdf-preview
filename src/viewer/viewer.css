@@ -8,6 +8,10 @@
 }
 .count {color: var(--vscode-descriptionForeground); white-space: nowrap}
 #fit {min-width: 48px}
+#fit-label {
+  padding-right: 6px;
+  border-right: 1px solid var(--border);
+}
 #document {
   position: absolute;
   inset: var(--toolbar) 0 0;
@@ -15,10 +19,8 @@
   background: color-mix(in srgb, var(--vscode-editor-background) 93%, grey);
   outline-offset: -1px;
 }
-.pdfViewer {padding: 14px 0 4px}
+.pdfViewer {padding-top: 10px}
 .pdfViewer .page {
-  border: none;
-  margin: 0 auto 14px;
   box-shadow: 0 1px 5px #0003, 0 0 0 1px #0001;
 }
 #status {
@@ -36,7 +38,7 @@
 }
 #status[hidden] {display: none}
 @media (max-width: 460px) {
-  #export span {display: none}
+  #export span, #fit-label {display: none}
   header {padding: 0 5px}
 }
 @media (max-width: 340px) {

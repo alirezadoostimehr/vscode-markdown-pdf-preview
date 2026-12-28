@@ -53,6 +53,19 @@ async function checkReadingWidth(frame: Frame) {
   return size;
 }
 
+async function checkPageWidth(frame: Frame) {
+  await frame.waitForFunction(() => {
+    const view = document.getElementById('document')!;
+    const sheet = view.querySelector('.page')!.getBoundingClientRect();
+    return (
+      // PDF.js rounds down to a multiple of the canvas pixel step.
+      view.clientWidth - sheet.width < 4 &&
+      view.scrollWidth <= view.clientWidth + 1 &&
+      Math.abs(sheet.height / sheet.width - Math.SQRT2) < 0.02
+    );
+  });
+}
+
 async function waitForTopLine(page: Page, minimum: number, maximum = minimum) {
   // Monaco recycles its gutter nodes. DOM order can differ from screen order.
   await page.waitForFunction(
@@ -314,6 +327,7 @@ void test(
     const edited = await waitForText(page, 'Unsaved');
     await edited.locator('#pages').click();
     const pdfView = await waitForText(page, 'Unsaved', '.textLayer');
+    await checkPageWidth(pdfView);
     await checkTabs();
     await tab('Second.md').click();
     const paged = await waitForText(page, 'Another document', '.textLayer');
@@ -365,7 +379,24 @@ void test(
     );
     const expanded = await checkReadingWidth(wide);
     assert.ok(expanded.content > original.content);
+    await wide.locator('#pages').click();
+    const widePdf = await waitForText(page, 'Unsaved', '.textLayer');
+    await checkPageWidth(widePdf);
+    await widePdf.locator('#out').click();
+    await widePdf.waitForFunction(() => {
+      const view = document.getElementById('document')!;
+      return view.querySelector('.page')!.clientWidth < view.clientWidth - 10;
+    });
+    await widePdf.locator('#fit').click();
+    await checkPageWidth(widePdf);
     await page.keyboard.press('ControlOrMeta+Equal');
+    await widePdf.waitForFunction(
+      width => document.getElementById('document')!.clientWidth < width,
+      expanded.width - 50,
+    );
+    await checkPageWidth(widePdf);
+    await widePdf.locator('#read').click();
+    await waitForText(page, 'Unsaved');
     await checkTabs();
     await tab('Second.md').click();
     await waitForText(page, 'Another document');
