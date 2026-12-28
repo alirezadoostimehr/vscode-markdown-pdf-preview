@@ -15,7 +15,7 @@ import {test} from 'node:test';
 import {setTimeout as delay} from 'node:timers/promises';
 
 import {getDocument} from 'pdfjs-dist/legacy/build/pdf.mjs';
-import {_electron as electron, type Page} from 'playwright-core';
+import {_electron as electron, type Frame, type Page} from 'playwright-core';
 
 const EXECUTABLE =
   process.env.VSCODE_EXECUTABLE ??
@@ -36,6 +36,21 @@ async function waitForText(page: Page, text: string, selector = 'article') {
     await delay(100);
   }
   throw new Error('Missing preview text: ' + text);
+}
+
+async function checkReadingWidth(frame: Frame) {
+  const size = await frame.locator('article').evaluate(article => ({
+    width: article.clientWidth,
+    content: article.querySelector('p')!.clientWidth,
+    table: article.querySelector('tr')!.getBoundingClientRect().width,
+    code: article.querySelector('pre')!.getBoundingClientRect().width,
+    scroll: article.scrollWidth,
+  }));
+  assert.equal(size.scroll, size.width);
+  assert.ok(size.width - size.content <= 58);
+  assert.ok(Math.abs(size.code - size.content) < 2);
+  assert.ok(size.table >= size.content - 2);
+  return size;
 }
 
 async function waitForTopLine(page: Page, minimum: number, maximum = minimum) {
@@ -103,7 +118,16 @@ void test(
         ),
       ].join('\n\n'),
     );
-    await writeFile(third, '# A new file');
+    await writeFile(
+      third,
+      [
+        '# A new file',
+        '',
+        'Name | Value',
+        '--- | ---',
+        'Long | ' + 'x'.repeat(400),
+      ].join('\n'),
+    );
     await writeFile(other, 'Keep this tab open.');
     if (process.env.VSIX) {
       execFileSync(
@@ -181,7 +205,15 @@ void test(
         .getByText('New.md', {exact: true})
         .first()
         .click();
-      await waitForText(page, 'A new file');
+      const opened = await waitForText(page, 'A new file');
+      const overflow = await opened.locator('article').evaluate(article => {
+        const wrapper = article.querySelector('table')!.parentElement!;
+        return {
+          article: article.scrollWidth > article.clientWidth,
+          table: wrapper.scrollWidth > wrapper.clientWidth,
+        };
+      });
+      assert.deepEqual(overflow, {article: false, table: true});
       assert.equal(await tabs.locator('.tab').count(), 4);
       assert.equal(await editor.isVisible(), mode === 'split');
       assert.equal(await side.isVisible(), mode === 'split');
@@ -193,6 +225,7 @@ void test(
     await side.waitFor({state: 'hidden'});
     await choose(split);
     const preview = await waitForText(page, 'Choose your view');
+    await checkReadingWidth(preview);
     const policy = await preview
       .locator('meta[http-equiv="Content-Security-Policy"]')
       .getAttribute('content');
@@ -226,7 +259,10 @@ void test(
       await preview.locator('tr[data-line="11"] td').first().click();
       await page.getByText('Ln 12, Col 1', {exact: true}).waitFor();
       await page.mouse.move(0, 0);
-      await page.screenshot({path: process.env.PREVIEW_SCREENSHOT});
+      await page.screenshot({
+        path: process.env.PREVIEW_SCREENSHOT,
+        scale: 'css',
+      });
     }
     await reloadWindow();
     await waitForText(page, 'Choose your view');
@@ -320,7 +356,16 @@ void test(
     await choose('Only Preview');
     await side.waitFor({state: 'hidden'});
     await editor.waitFor({state: 'hidden'});
-    await waitForText(page, 'Unsaved');
+    const wide = await waitForText(page, 'Unsaved');
+    const original = await checkReadingWidth(wide);
+    await page.keyboard.press('ControlOrMeta+Minus');
+    await wide.waitForFunction(
+      width => document.querySelector('article')!.clientWidth > width,
+      original.width,
+    );
+    const expanded = await checkReadingWidth(wide);
+    assert.ok(expanded.content > original.content);
+    await page.keyboard.press('ControlOrMeta+Equal');
     await checkTabs();
     await tab('Second.md').click();
     await waitForText(page, 'Another document');

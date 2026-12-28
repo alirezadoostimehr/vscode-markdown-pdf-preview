@@ -10,7 +10,8 @@ article {
   inset: var(--toolbar) 0 0;
   overflow: auto;
   overflow-anchor: none;
-  padding: 0 max(5%, (100% - 740px) / 2) 2em;
+  --gutter: clamp(15px, 3vw, 28px);
+  padding: 0 var(--gutter) 2em;
   color: var(--vscode-editor-foreground);
   font-size: 14px;
   line-height: 1.6;
@@ -28,7 +29,7 @@ h1 {font-size: clamp(22px, 6vw, 28px)}
 h2 {font-size: 1.45em}
 h3 {font-size: 1.2em}
 h4, h5, h6 {font-size: 1em}
-p, pre, blockquote, ul, ol, table {margin: 0 0 1em}
+p, pre, blockquote, ul, ol, .table-scroll {margin: 0 0 1em}
 ul, ol {padding-left: 1.7em}
 li > ul, li > ol {margin: 0}
 li:has(> input[type=checkbox]) {list-style: none}
@@ -54,9 +55,9 @@ code {font-size: 0.92em; padding: 0.1em 0.3em}
 pre code {padding: 0; background: none}
 img {max-width: 100%}
 hr {border: 0; border-top: 2px solid var(--border)}
+.table-scroll {overflow-x: auto}
 table {
-  display: block;
-  overflow-x: auto;
+  width: 100%;
   overflow-wrap: normal;
   border-collapse: collapse;
   font-size: 0.95em;
@@ -64,4 +65,4 @@ table {
 th, td {border: 1px solid var(--border); padding: 0.4em 0.75em}
 th:not([align]) {text-align: left}
 th, tbody tr:nth-child(even) {background: #8881}
-article #active-line {left: max(4px, calc(5% - 11px), calc(50% - 385px))}
+article #active-line {left: calc(var(--gutter) - 11px)}

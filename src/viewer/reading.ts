@@ -97,6 +97,13 @@ window.addEventListener('message', event => {
       ],
     }) ?? '',
   );
+  // Keep native column sizing and confine overflow to the widest tables.
+  for (const table of article.querySelectorAll('table')) {
+    const wrapper = document.createElement('div');
+    wrapper.className = 'table-scroll';
+    table.replaceWith(wrapper);
+    wrapper.append(table);
+  }
   article.scrollTop = top;
   follow.show(message);
 });
