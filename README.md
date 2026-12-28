@@ -29,8 +29,10 @@ profile, including after a restart. The initial view is **Only Markdown**.
 | **Only Preview** | Read formatted Markdown in the same tab. Use the book icon to switch back to editing. |
 | **Markdown and Preview side by side** | Edit the source while a single preview in the secondary sidebar follows the active Markdown file. |
 
-Drag the divider to resize the sidebar. Switching to another file type
-hides the preview. Return to Markdown and it appears again.
+The preview fills the available width as you resize the pane or zoom out
+in VS Code. Tables and code blocks that are too wide scroll horizontally
+within the preview. Drag the divider to resize the sidebar. Switching to
+another file type hides the preview until you return to Markdown.
 
 ## Follow your place
 
@@ -48,9 +50,11 @@ The markers only appear in VS Code.
 ## Check page breaks and export
 
 Select **PDF pages** inside the preview to see the A4 pages that will be
-exported. Use the page number to jump to a page, **−** and **+** to zoom,
-and the zoom percentage to fit the width. The back arrow returns to the
-continuous preview. Both layouts use the same space, without an extra PDF tab.
+exported. The pages automatically fit the pane width. Use the page number
+to jump to a page and **−** or **+** to zoom manually. Click **Fit width**
+to restore automatic sizing. In a narrow sidebar, click the zoom percentage
+between **−** and **+**. The back arrow returns to the continuous preview
+without opening an extra tab.
 
 Select **Export PDF** in either layout or run **Markdown PDF: Export PDF…**
 from the Command Palette. Choose a destination to save the latest version.
